@@ -16,4 +16,4 @@ One feature that solves one problem for one ideal customer, shipped fast:
 Everything else waits until creators have tried it.
 
 ## After the MVP
-The founder reaches out to creators, runs customer discovery, and launches to a waitlist with daily feedback. See [launch-playbook.md](launch-playbook.md).
+The founder reaches out to creators, runs customer discovery, and launches to a waitlist with daily feedback.
