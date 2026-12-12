@@ -1,0 +1,116 @@
+import type { SessionStatus, StubIdentity } from "../shared/protocol.ts";
+import { el, mount } from "./dom.ts";
+import { loadIdentity, signIn } from "./identity.ts";
+import { startSession, type LiveSession } from "./session.ts";
+import { Tiles } from "./tiles.ts";
+
+const POLL_MS = 2000;
+
+export const showJoiner = (root: HTMLElement, sessionId: string): void => {
+  const identity = loadIdentity();
+  if (identity) showLobby(root, sessionId, identity);
+  else askName(root, sessionId);
+};
+
+const askName = (root: HTMLElement, sessionId: string): void => {
+  const name = el("input", { "data-testid": "name-input", placeholder: "Your name", maxlength: "40" });
+  const error = el("p", { class: "error" });
+  const next = el("button", { "data-testid": "continue" }, "Continue");
+  next.addEventListener("click", () => {
+    const identity = signIn(name.value);
+    if (identity) showLobby(root, sessionId, identity);
+    else error.textContent = "Enter a name to continue.";
+  });
+  mount(root, el("h1", {}, "Cuppa"), el("label", {}, "Your name", name), next, error);
+};
+
+const fetchStatus = async (sessionId: string): Promise<SessionStatus> =>
+  (await fetch(`/api/session/${sessionId}`)).json() as Promise<SessionStatus>;
+
+const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity): void => {
+  const status = el("p", { "data-testid": "session-status" });
+  const join = el("button", { "data-testid": "join" }, "Join");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const refresh = async () => {
+    const current = await fetchStatus(sessionId).catch(() => null);
+    if (!current) {
+      status.textContent = "Could not reach Cuppa. Retrying.";
+    } else if (current.phase === "ended") {
+      return showOver(root);
+    } else if (current.phase === "waiting") {
+      status.textContent = "This session isn't live.";
+      join.remove();
+    } else {
+      status.textContent = `Hosted by ${current.hostName}. Live now.`;
+      if (!join.isConnected) root.append(join);
+    }
+    timer = setTimeout(refresh, POLL_MS);
+  };
+
+  join.addEventListener("click", () => {
+    clearTimeout(timer);
+    void enterSession(root, sessionId, identity);
+  });
+
+  mount(root, el("h1", {}, "Cuppa"), status);
+  void refresh();
+};
+
+const showOver = (root: HTMLElement): void =>
+  mount(root, el("h1", {}, "Cuppa"), el("p", { "data-testid": "session-over" }, "Session over"));
+
+const enterSession = async (root: HTMLElement, sessionId: string, identity: StubIdentity): Promise<void> => {
+  const tiles = new Tiles(identity.id);
+  const status = el("p", { "data-testid": "session-status" }, "Joined");
+  const help = el("p", { class: "error", "data-testid": "camera-help" });
+  const camera = el("button", { "data-testid": "camera-toggle" }, "Turn camera on");
+  let local: MediaStream | null = null;
+  let live: LiveSession;
+
+  const stopLocal = () => {
+    for (const track of local?.getTracks() ?? []) track.stop();
+    local = null;
+  };
+
+  camera.addEventListener("click", async () => {
+    help.textContent = "";
+    if (local) {
+      stopLocal();
+      live.setCamera(null);
+      camera.textContent = "Turn camera on";
+      return;
+    }
+    try {
+      local = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    } catch {
+      help.textContent =
+        "Your browser blocked the camera. Click the camera icon in the address bar, choose Allow, then try again.";
+      return;
+    }
+    live.setCamera(local);
+    camera.textContent = "Turn camera off";
+  });
+
+  try {
+    live = await startSession({
+      sessionId,
+      identity,
+      role: "joiner",
+      localStream: null,
+      tiles,
+      onEnded: () => {
+        stopLocal();
+        showOver(root);
+      },
+      onError: (message) => {
+        status.textContent = message;
+      },
+    });
+  } catch {
+    status.textContent = "Could not reach the session.";
+    return;
+  }
+
+  mount(root, el("h1", {}, "Cuppa"), status, el("div", { class: "row" }, camera), help, tiles.root);
+};
