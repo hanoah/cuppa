@@ -8,6 +8,7 @@ Three flowcharts, one per role: the joiner (audience member), the host (creator)
 - Solid boxes are in the MVP today: a host starts a session, joiners join by link, and everyone shares one focus timer ([#7](https://github.com/hanoah/cuppa/issues/7)).
 - Dashed grey boxes come from the sketches but are post-MVP. Each one names its issue.
 - Dashed yellow boxes are ideas with no issue yet, or that still need defining.
+- White-label customization (font, colour palette and custom special effects) is tracked in [#88](https://github.com/hanoah/cuppa/issues/88) and [#89](https://github.com/hanoah/cuppa/issues/89).
 
 ```mermaid
 flowchart LR
@@ -24,7 +25,10 @@ flowchart LR
 flowchart TD
   start([Gets a creator's link]) --> clickLink(Clicks link)
   clickLink --> hasAcct{Has an account?}
-  hasAcct -- No --> signup(Creates an account)
+  hasAcct -- No --> guestQ{Sign up or continue as guest?}
+  guestQ -- Sign up --> signup(Creates an account)
+  guestQ -- Guest --> guest(Joins as a guest: no own camera, no spotlight #87):::post
+  guest --> live
   signup --> profile(Settings: name, birthday #11):::post
   hasAcct -- Yes --> signedIn{Signed in?}
   signedIn -- No --> signin(Signs in)
@@ -59,7 +63,10 @@ flowchart TD
   thread --> back
   action -- Reaction --> sendReact(Sends a reaction to the room):::tbd
   sendReact --> back
-  action -- Camera --> camAllowed{Host lets joiners use cameras? #22}:::post
+  action -- Camera --> isGuest{Guest?}
+  isGuest -- Yes --> guestCam(Can scroll others' cameras only, nudged to sign up #87):::post
+  guestCam --> back
+  isGuest -- No --> camAllowed{Host lets joiners use cameras? #22}:::post
   camAllowed -- No --> back
   camAllowed -- Yes --> camPerm{Browser camera permission?}
   camPerm -- Denied --> camHelp(Shows how to allow the camera)
@@ -69,6 +76,8 @@ flowchart TD
   action -- Settings --> settings(Session settings)
   settings --> hostAudio(Turns off host audio #18):::post
   settings --> sounds(Turns on focus sounds #18):::post
+  settings --> fxOff(Turns special effects down or off #89):::post
+  fxOff --> back
   hostAudio --> back
   sounds --> back
 
@@ -95,7 +104,11 @@ flowchart TD
   signin --> setup
 
   setup{What first?}
-  setup -- Settings --> settings(Makes group settings: name, brand, camera rules):::tbd
+  setup -- Settings --> settings(Makes group settings: name, camera rules):::tbd
+  setup -- Branding --> brand(Picks font and colour palette #88):::post
+  setup -- Effects --> makeFx(Creates special effects, e.g. hydrate fill, dubbii dust confetti #89):::post
+  brand --> setup
+  makeFx --> setup
   setup -- Schedule --> schedule(Creates a schedule #16):::post
   setup -- Go live --> start2(Starts a session now)
   settings --> setup
@@ -111,14 +124,17 @@ flowchart TD
   action -- Spotlight --> pick1(Picks a joiner)
   pick1 --> camOn{Joiner's camera on?}
   camOn -- No --> back
-  camOn -- Yes --> spotlight(Spotlights joiner cam #9):::post
+  camOn -- Yes --> guestQ{Joiner is a guest?}
+  guestQ -- Yes --> back
+  guestQ -- No --> spotlight
+  spotlight(Spotlights joiner cam #9):::post
   spotlight --> back
   action -- Review --> pick2(Clicks a joiner)
   pick2 --> shared{Joiner shared to-dos?}
   shared -- No --> back
   shared -- Yes --> review(Reviews their to-dos #12):::post
   review --> back
-  action -- Effects --> fx(Special effect 1 or 2):::tbd
+  action -- Effects --> fx(Triggers a custom effect for everyone #89):::post
   fx --> back
   action -- Timer --> timerCtl(Pauses, resumes or resets timer)
   timerCtl --> back
@@ -191,7 +207,7 @@ flowchart TD
 
 ## Open questions
 
-- Do joiners need an account in the MVP, or can they join by link as a guest? This depends on [#4](https://github.com/hanoah/cuppa/issues/4).
-- What are special effects 1 and 2?
+- Guests can join without an account but can't share their camera or be spotlighted ([#87](https://github.com/hanoah/cuppa/issues/87)). Is guest join in the MVP, or after it?
+- Is a special effect set off by a button, or by the host saying its phrase out loud? See #89.
 - Should a favourite creator be saved by visiting their URL, or by a button on their page?
 - Should reactions, threaded chat replies and group settings get their own issues?
