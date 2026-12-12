@@ -5,7 +5,10 @@ Three flowcharts, one per role: the joiner (audience member), the host (creator)
 ## How to read them
 
 - Rounded boxes are steps, diamonds are decisions, and stadium shapes are where a flow starts or ends.
-- Solid boxes are in the MVP today: a host starts a session, joiners join by link, and everyone shares one focus timer ([#7](https://github.com/hanoah/cuppa/issues/7)).
+- Solid boxes are in the MVP today: a host starts a session and joiners join by link to work alongside them ([#7](https://github.com/hanoah/cuppa/issues/7)).
+- There is no focus timer.
+- Only the host has audio. Joiners and mods never have a microphone, so there is nothing to mute.
+- A banned joiner never sees a Join button for that creator.
 - Dashed grey boxes come from the sketches but are post-MVP. Each one names its issue.
 - Dashed yellow boxes are ideas with no issue yet, or that still need defining.
 - White-label customization (font, colour palette and custom special effects) is tracked in [#88](https://github.com/hanoah/cuppa/issues/88) and [#89](https://github.com/hanoah/cuppa/issues/89).
@@ -28,30 +31,33 @@ flowchart TD
   hasAcct -- No --> guestQ{Sign up or continue as guest?}
   guestQ -- Sign up --> signup(Creates an account)
   guestQ -- Guest --> guest(Joins as a guest: no own camera, no spotlight #87):::post
-  guest --> live
-  signup --> profile(Settings: name, birthday #11):::post
   hasAcct -- Yes --> signedIn{Signed in?}
   signedIn -- No --> signin(Signs in)
   signedIn -- Yes --> page
   signin --> page
+  signup --> profile(Settings: name, birthday #11):::post
   profile --> page(Lands on the creator's page)
+  guest --> banned
 
-  page --> fav{Favourite this creator?}
-  fav -- Yes --> saveFav(Creator saved via URL link):::tbd
-  fav -- No --> todos
-  saveFav --> todos
+  page --> firstQ{First creator they've joined?}
+  firstQ -- Yes --> autoFav(Creator is favourited automatically):::tbd
+  firstQ -- No --> favQ{Favourite this creator?}
+  favQ -- Yes --> addFav(Taps favourite):::tbd
+  favQ -- No --> todos
+  autoFav --> todos
+  addFav --> todos
   todos{Add to-dos first?}
   todos -- Yes --> addTodos(Adds to-dos #12):::post
-  todos -- No --> live
-  addTodos --> live
+  todos -- No --> banned
+  addTodos --> banned
 
-  live{Session live now?}
+  banned{Banned by this creator?}
+  banned -- Yes --> noJoin([No Join button: sees they can't join this group])
+  banned -- No --> live{Session live now?}
   live -- No --> countdown(Sees countdown to next session #16):::post
   countdown --> live
   live -- Yes --> join(Presses Join)
-  join --> allowed{Allowed in? not removed}
-  allowed -- No --> blocked([Sees 'you can't join this session'])
-  allowed -- Yes --> room(In session: sees shared focus timer)
+  join --> room(In session: sees and hears the host)
 
   room --> action{What now?}
   action -- Chat --> chat(Sends a message #10):::post
@@ -117,8 +123,7 @@ flowchart TD
   start2 --> link(Gets a shareable link)
   link --> share(Shares link)
   share --> live(Joins live: hosts the session)
-  live --> timer(Starts the shared focus timer)
-  timer --> room(In session)
+  live --> room(In session: the only one with audio)
 
   room --> action{What now?}
   action -- Spotlight --> pick1(Picks a joiner)
@@ -136,8 +141,6 @@ flowchart TD
   review --> back
   action -- Effects --> fx(Triggers a custom effect for everyone #89):::post
   fx --> back
-  action -- Timer --> timerCtl(Pauses, resumes or resets timer)
-  timerCtl --> back
   action -- Moderate --> mod(Admin settings)
   mod --> modAct{Which action?}
   modAct -- Erase chat --> erase(Erases chat #10):::post
@@ -181,7 +184,6 @@ flowchart TD
 
   kind -- Bad chat message --> hide(Hides or deletes the message #21):::post
   kind -- Bad video --> camOff(Turns off that joiner's camera #22):::post
-  kind -- Noisy joiner --> mute(Mutes the joiner):::post
   kind -- Keeps happening --> confirm{Confirm removing joiner?}
   confirm -- No --> back
   confirm -- Yes --> remove(Removes joiner from session #22):::post
@@ -189,7 +191,6 @@ flowchart TD
 
   hide --> back
   camOff --> back
-  mute --> back
   remove --> back
   denied --> back
 
@@ -209,5 +210,4 @@ flowchart TD
 
 - Guests can join without an account but can't share their camera or be spotlighted ([#87](https://github.com/hanoah/cuppa/issues/87)). Is guest join in the MVP, or after it?
 - Is a special effect set off by a button, or by the host saying its phrase out loud? See #89.
-- Should a favourite creator be saved by visiting their URL, or by a button on their page?
 - Should reactions, threaded chat replies and group settings get their own issues?
