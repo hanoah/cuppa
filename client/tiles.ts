@@ -4,7 +4,9 @@ import { el } from "./dom.ts";
 type Tile = { root: HTMLElement; video: HTMLVideoElement };
 
 export class Tiles {
-  readonly root = el("div", { class: "tiles", "data-testid": "tiles" });
+  private readonly stage = el("div", { class: "stage" });
+  private readonly people = el("div", { class: "people panel" });
+  readonly root = el("div", { class: "tiles", "data-testid": "tiles" }, this.stage, this.people);
   private readonly tiles = new Map<ParticipantId, Tile>();
   private readonly streams = new Map<ParticipantId, MediaStream>();
 
@@ -34,7 +36,7 @@ export class Tiles {
       const video = el("video", { autoplay: "", playsinline: "" });
       video.muted = participant.id === this.selfId;
       const root = el("div", { class: "tile" }, video, el("span", { class: "label" }));
-      this.root.append(root);
+      (participant.role === "host" ? this.stage : this.people).append(root);
       tile = { root, video };
       this.tiles.set(participant.id, tile);
       this.attach(participant.id, tile);
@@ -42,6 +44,7 @@ export class Tiles {
     tile.root.dataset.tile = participant.name;
     tile.root.dataset.role = participant.role;
     tile.root.dataset.camera = String(participant.camera);
+    tile.root.dataset.initial = participant.name.charAt(0).toUpperCase();
     if (participant.id === this.selfId) tile.root.dataset.self = "true";
     tile.root.querySelector(".label")!.textContent =
       participant.id === this.selfId ? `${participant.name} (you)` : participant.name;
