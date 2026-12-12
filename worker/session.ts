@@ -15,8 +15,8 @@ export class Session extends DurableObject {
   private readonly sockets = new Map<ParticipantId, WebSocket>();
   private readonly identities = new WeakMap<WebSocket, ParticipantId>();
 
-  constructor(ctx: DurableObjectState, env: unknown) {
-    super(ctx, env as never);
+  constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
+    super(ctx, env);
     // Only `ended` is persisted: a live room needs open sockets, which keep the object in memory.
     void ctx.blockConcurrencyWhile(async () => {
       if (await ctx.storage.get("ended")) this.room = { phase: "ended" };

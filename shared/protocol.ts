@@ -12,7 +12,7 @@ export type Participant = {
 
 export type Phase = "waiting" | "live" | "ended";
 
-/** Sign-in stub: a self-chosen name and a random id kept in localStorage. No authentication. */
+/** Sign-in stub: a self-chosen name and a random id kept in browser storage. No authentication. */
 export type StubIdentity = { id: ParticipantId; name: string };
 
 export type SignalData =

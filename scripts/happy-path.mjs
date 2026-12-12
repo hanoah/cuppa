@@ -40,8 +40,8 @@ const audioTracks = (page, selector) =>
 
 const shot = (page, name) => page.screenshot({ path: `${SHOTS}${name}.png` });
 
-const { defaultBrowserType, ...phone } = devices["iPhone 13"];
-void defaultBrowserType;
+const phone = { ...devices["iPhone 13"] };
+delete phone.defaultBrowserType;
 
 const server = await startServer();
 await mkdir(SHOTS, { recursive: true });
