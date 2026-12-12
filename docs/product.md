@@ -11,7 +11,8 @@ Cuppa is an open source, white-label body doubling app. People join a shared ses
 One feature that solves one problem for one ideal customer, shipped fast:
 - A host starts a body-doubling session.
 - Others join by link.
-- Everyone sees a shared focus timer.
+- Only the host has audio. Joiners never use a microphone.
+- There is no focus timer, because timers feel stressful.
 
 Everything else waits until creators have tried it.
 
