@@ -7,7 +7,7 @@ export const showHost = (root: HTMLElement): void => {
   const name = el("input", { "data-testid": "name-input", placeholder: "Your name", maxlength: "40" });
   name.value = loadIdentity()?.name ?? "";
   const error = el("p", { class: "error", "data-testid": "error" });
-  const goLive = el("button", { "data-testid": "go-live" }, "Go live");
+  const goLive = el("button", { class: "primary", "data-testid": "go-live" }, "Go live");
 
   goLive.addEventListener("click", async () => {
     const identity = signIn(name.value);
@@ -30,10 +30,14 @@ export const showHost = (root: HTMLElement): void => {
   mount(
     root,
     el("h1", {}, "Cuppa"),
-    el("p", {}, "Work alongside your people. Go live and share the link."),
-    el("label", {}, "Your name", name),
-    goLive,
-    error,
+    el(
+      "section",
+      { class: "panel" },
+      el("p", {}, "Work alongside your people. Go live and share the link."),
+      el("label", {}, "Your name", name),
+      goLive,
+      error,
+    ),
   );
 };
 
@@ -45,11 +49,11 @@ const goLiveWith = async (
 ): Promise<void> => {
   const link = `${location.origin}/s/${sessionId}`;
   const tiles = new Tiles(identity.id);
-  const status = el("p", { "data-testid": "session-status" }, "You're live");
+  const status = el("p", { class: "status", "data-testid": "session-status" }, "You're live");
   const shareLink = el("input", { readonly: "", value: link, "data-testid": "share-link" });
-  const copy = el("button", { "data-testid": "copy-link" }, "Copy link");
+  const copy = el("button", { class: "primary", "data-testid": "copy-link" }, "Copy link");
   const end = el("button", { class: "danger", "data-testid": "end-session" }, "End session");
-  const controls = el("div", { class: "row" }, shareLink, copy, end);
+  const controls = el("div", { class: "row" }, shareLink, copy);
 
   copy.addEventListener("click", async () => {
     await navigator.clipboard.writeText(link).catch(() => shareLink.select());
@@ -67,6 +71,7 @@ const goLiveWith = async (
       status.textContent = "Session ended";
       status.dataset.state = "ended";
       controls.remove();
+      end.remove();
     },
     onError: (message) => {
       status.textContent = message;
@@ -74,7 +79,12 @@ const goLiveWith = async (
   });
   end.addEventListener("click", () => live.end());
 
-  mount(root, el("h1", {}, "Cuppa"), status, controls, tiles.root);
+  mount(
+    root,
+    el("header", { class: "top" }, el("h1", {}, "Cuppa"), status, end),
+    controls,
+    tiles.root,
+  );
 };
 
 const describeMediaError = (cause: unknown): string =>

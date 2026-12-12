@@ -15,13 +15,17 @@ export const showJoiner = (root: HTMLElement, sessionId: string): void => {
 const askName = (root: HTMLElement, sessionId: string): void => {
   const name = el("input", { "data-testid": "name-input", placeholder: "Your name", maxlength: "40" });
   const error = el("p", { class: "error" });
-  const next = el("button", { "data-testid": "continue" }, "Continue");
+  const next = el("button", { class: "primary", "data-testid": "continue" }, "Continue");
   next.addEventListener("click", () => {
     const identity = signIn(name.value);
     if (identity) showLobby(root, sessionId, identity);
     else error.textContent = "Enter a name to continue.";
   });
-  mount(root, el("h1", {}, "Cuppa"), el("label", {}, "Your name", name), next, error);
+  mount(
+    root,
+    el("h1", {}, "Cuppa"),
+    el("section", { class: "panel" }, el("label", {}, "Your name", name), next, error),
+  );
 };
 
 const fetchStatus = async (sessionId: string): Promise<SessionStatus> =>
@@ -29,7 +33,8 @@ const fetchStatus = async (sessionId: string): Promise<SessionStatus> =>
 
 const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity): void => {
   const status = el("p", { "data-testid": "session-status" });
-  const join = el("button", { "data-testid": "join" }, "Join");
+  const join = el("button", { class: "primary", "data-testid": "join" }, "Join");
+  const panel = el("section", { class: "panel" }, status);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const refresh = async () => {
@@ -43,7 +48,7 @@ const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity)
       join.remove();
     } else {
       status.textContent = `Hosted by ${current.hostName}. Live now.`;
-      if (!join.isConnected) root.append(join);
+      if (!join.isConnected) panel.append(join);
     }
     timer = setTimeout(refresh, POLL_MS);
   };
@@ -53,18 +58,22 @@ const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity)
     void enterSession(root, sessionId, identity);
   });
 
-  mount(root, el("h1", {}, "Cuppa"), status);
+  mount(root, el("h1", {}, "Cuppa"), panel);
   void refresh();
 };
 
 const showOver = (root: HTMLElement): void =>
-  mount(root, el("h1", {}, "Cuppa"), el("p", { "data-testid": "session-over" }, "Session over"));
+  mount(
+    root,
+    el("h1", {}, "Cuppa"),
+    el("section", { class: "panel" }, el("p", { "data-testid": "session-over" }, "Session over")),
+  );
 
 const enterSession = async (root: HTMLElement, sessionId: string, identity: StubIdentity): Promise<void> => {
   const tiles = new Tiles(identity.id);
-  const status = el("p", { "data-testid": "session-status" }, "Joined");
+  const status = el("p", { class: "status", "data-testid": "session-status" }, "Joined");
   const help = el("p", { class: "error", "data-testid": "camera-help" });
-  const camera = el("button", { "data-testid": "camera-toggle" }, "Turn camera on");
+  const camera = el("button", { class: "primary", "data-testid": "camera-toggle" }, "Turn camera on");
   let local: MediaStream | null = null;
   let live: LiveSession;
 
@@ -112,5 +121,11 @@ const enterSession = async (root: HTMLElement, sessionId: string, identity: Stub
     return;
   }
 
-  mount(root, el("h1", {}, "Cuppa"), status, el("div", { class: "row" }, camera), help, tiles.root);
+  mount(
+    root,
+    el("header", { class: "top" }, el("h1", {}, "Cuppa"), status),
+    el("div", { class: "row" }, camera),
+    help,
+    tiles.root,
+  );
 };
