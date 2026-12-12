@@ -1,0 +1,79 @@
+import type { Participant, ParticipantId, Result, ServerMessage } from "./protocol.ts";
+
+export type Room =
+  | { phase: "waiting" }
+  | {
+      phase: "live";
+      host: Participant;
+      joiners: ReadonlyMap<ParticipantId, Participant>;
+    }
+  | { phase: "ended" };
+
+export type RoomEvent =
+  | { type: "hello"; participant: Participant }
+  | { type: "camera"; id: ParticipantId; on: boolean }
+  | { type: "leave"; id: ParticipantId }
+  | { type: "end"; by: ParticipantId };
+
+const ok = (room: Room): Result<Room> => ({ ok: true, value: room });
+const reject = (error: string): Result<Room> => ({ ok: false, error });
+
+export const initialRoom: Room = { phase: "waiting" };
+
+export const transition = (room: Room, event: RoomEvent): Result<Room> => {
+  switch (event.type) {
+    case "hello":
+      return hello(room, event.participant);
+    case "camera":
+      return camera(room, event.id, event.on);
+    case "leave":
+      return leave(room, event.id);
+    case "end":
+      return end(room, event.by);
+  }
+};
+
+const hello = (room: Room, participant: Participant): Result<Room> => {
+  if (room.phase === "ended") return reject("this session has ended");
+
+  if (participant.role === "host") {
+    if (room.phase === "waiting") {
+      return ok({ phase: "live", host: participant, joiners: new Map() });
+    }
+    // The same id may re-say hello so a host can reconnect.
+    return room.host.id === participant.id
+      ? ok({ ...room, host: { ...room.host, name: participant.name } })
+      : reject("this session already has a host");
+  }
+
+  if (room.phase === "waiting") return reject("this session is not live");
+  if (participant.id === room.host.id) return reject("this id belongs to the host");
+  return ok({ ...room, joiners: new Map(room.joiners).set(participant.id, participant) });
+};
+
+const camera = (room: Room, id: ParticipantId, on: boolean): Result<Room> => {
+  if (room.phase !== "live") return reject("this session is not live");
+  if (room.host.id === id) return ok({ ...room, host: { ...room.host, camera: on } });
+  const joiner = room.joiners.get(id);
+  if (!joiner) return reject("unknown participant");
+  return ok({ ...room, joiners: new Map(room.joiners).set(id, { ...joiner, camera: on }) });
+};
+
+// A host who drops stays in the room so they can reconnect; only `end` closes it.
+const leave = (room: Room, id: ParticipantId): Result<Room> => {
+  if (room.phase !== "live" || !room.joiners.has(id)) return ok(room);
+  const joiners = new Map(room.joiners);
+  joiners.delete(id);
+  return ok({ ...room, joiners });
+};
+
+const end = (room: Room, by: ParticipantId): Result<Room> => {
+  if (room.phase !== "live") return reject("this session is not live");
+  if (room.host.id !== by) return reject("only the host can end the session");
+  return ok({ phase: "ended" });
+};
+
+export const toRoster = (room: Room): Extract<ServerMessage, { type: "roster" }> =>
+  room.phase === "live"
+    ? { type: "roster", phase: "live", host: room.host, joiners: [...room.joiners.values()] }
+    : { type: "roster", phase: room.phase, joiners: [] };
