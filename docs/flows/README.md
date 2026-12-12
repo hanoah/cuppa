@@ -8,7 +8,7 @@ Three flowcharts, one per role: the joiner (audience member), the host (creator)
 - Solid boxes are in the MVP today: a host starts a session and joiners join by link to work alongside them ([#7](https://github.com/hanoah/cuppa/issues/7)).
 - There is no focus timer.
 - Only the host has audio. Joiners and mods never have a microphone, so there is nothing to mute.
-- A banned joiner never sees a Join button for that creator.
+- A banned joiner never sees a Join button. For the MVP a ban covers every creator; per-creator bans can come later.
 - Dashed grey boxes come from the sketches but are post-MVP. Each one names its issue.
 - Dashed yellow boxes are ideas with no issue yet, or that still need defining.
 - White-label customization (font, colour palette and custom special effects) is tracked in [#88](https://github.com/hanoah/cuppa/issues/88) and [#89](https://github.com/hanoah/cuppa/issues/89).
@@ -51,8 +51,8 @@ flowchart TD
   todos -- No --> banned
   addTodos --> banned
 
-  banned{Banned by this creator?}
-  banned -- Yes --> noJoin([No Join button: sees they can't join this group])
+  banned{Banned from Cuppa?}
+  banned -- Yes --> noJoin([No Join button for any creator])
   banned -- No --> live{Session live now?}
   live -- No --> countdown(Sees countdown to next session #16):::post
   countdown --> live
