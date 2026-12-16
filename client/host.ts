@@ -1,6 +1,7 @@
 import { parsePalette, POSTER, type Palette } from "../shared/palette.ts";
-import type { StubIdentity } from "../shared/protocol.ts";
+import { parseSessionTitle, type SessionTitle, type StubIdentity } from "../shared/protocol.ts";
 import { el, mount } from "./dom.ts";
+import { Heading, topBar } from "./heading.ts";
 import { loadIdentity, signIn } from "./identity.ts";
 import { fetchStatus, startSession, type LiveSession } from "./session.ts";
 import { palettePicker } from "./theme.ts";
@@ -27,13 +28,13 @@ export const showHost = (root: HTMLElement): void => {
 
 const resume = async (root: HTMLElement, sessionId: string, identity: StubIdentity): Promise<void> => {
   const status = await fetchStatus(sessionId).catch(() => null);
-  if (status?.phase !== "live") {
+  if (status?.phase !== "live" || !status.title) {
     sessionStorage.removeItem(HOSTING_KEY);
     return showGoLive(root);
   }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-    await goLiveWith(root, sessionId, identity, savedPalette(), stream);
+    await goLiveWith(root, sessionId, identity, status.title, status.palette ?? savedPalette(), stream);
   } catch (cause) {
     sessionStorage.removeItem(HOSTING_KEY);
     showGoLive(root, describeMediaError(cause));
@@ -41,6 +42,7 @@ const resume = async (root: HTMLElement, sessionId: string, identity: StubIdenti
 };
 
 const showGoLive = (root: HTMLElement, problem = ""): void => {
+  const title = el("input", { "data-testid": "title-input", placeholder: "Sunday deep work", maxlength: "60" });
   const name = el("input", { "data-testid": "name-input", placeholder: "Your name", maxlength: "40" });
   name.value = loadIdentity()?.name ?? "";
   const error = el("p", { class: "error", "data-testid": "error" }, problem);
@@ -52,6 +54,11 @@ const showGoLive = (root: HTMLElement, problem = ""): void => {
   });
 
   goLive.addEventListener("click", async () => {
+    const sessionTitle = parseSessionTitle(title.value);
+    if (!sessionTitle) {
+      error.textContent = "Name your session to go live.";
+      return;
+    }
     if (!palette) return;
     const chosen = palette;
     const identity = signIn(name.value);
@@ -64,7 +71,7 @@ const showGoLive = (root: HTMLElement, problem = ""): void => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
       const sessionId = crypto.randomUUID();
-      await goLiveWith(root, sessionId, identity, chosen, stream);
+      await goLiveWith(root, sessionId, identity, sessionTitle, chosen, stream);
     } catch (cause) {
       goLive.disabled = false;
       error.textContent = describeMediaError(cause);
@@ -78,6 +85,7 @@ const showGoLive = (root: HTMLElement, problem = ""): void => {
       "section",
       { class: "panel" },
       el("p", {}, "Work alongside your people. Go live and share the link."),
+      el("label", {}, "What's your session called?", title),
       el("label", {}, "Your name", name),
       picker,
       goLive,
@@ -90,12 +98,14 @@ const goLiveWith = async (
   root: HTMLElement,
   sessionId: string,
   identity: StubIdentity,
+  title: SessionTitle,
   palette: Palette,
   stream: MediaStream,
 ): Promise<void> => {
   const link = `${location.origin}/s/${sessionId}`;
   let live: LiveSession;
   const tiles = new Tiles(identity.id, (id) => live.remove(id));
+  const heading = new Heading();
   const status = el("p", { class: "status", "data-testid": "session-status" }, "You're live");
   const shareLink = el("input", { readonly: "", value: link, "data-testid": "share-link" });
   const copy = el("button", { class: "primary", "data-testid": "copy-link" }, "Copy link");
@@ -114,9 +124,11 @@ const goLiveWith = async (
     sessionId,
     identity,
     role: "host",
+    title,
     palette,
     localStream: stream,
     tiles,
+    heading,
     onEnded: () => {
       sessionStorage.removeItem(HOSTING_KEY);
       for (const track of stream.getTracks()) track.stop();
@@ -143,11 +155,7 @@ const goLiveWith = async (
   flip(camera, "video", "Cam", (on) => live.announceCamera(on));
   flip(mic, "audio", "Mic", (on) => live.announceMuted(!on));
 
-  mount(
-    root,
-    el("header", { class: "top" }, el("h1", {}, "Cuppa"), status),
-    tiles.root,
-  );
+  mount(root, topBar(status), heading.root, tiles.root);
 };
 
 const describeMediaError = (cause: unknown): string =>

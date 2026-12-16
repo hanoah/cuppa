@@ -1,16 +1,18 @@
 import { parseIceServers, STUN_ONLY, type IceServer } from "../shared/ice.ts";
 import type { Palette } from "../shared/palette.ts";
-import type { ParticipantId, ServerMessage, SessionStatus, StubIdentity } from "../shared/protocol.ts";
+import type { ParticipantId, ServerMessage, SessionStatus, SessionTitle, StubIdentity } from "../shared/protocol.ts";
+import type { Heading } from "./heading.ts";
 import { Mesh } from "./mesh.ts";
 import { connectSession, type SessionSocket } from "./socket.ts";
 import { applyTheme } from "./theme.ts";
 import type { Tiles } from "./tiles.ts";
 
-export type SessionOptions = ({ role: "host"; palette: Palette } | { role: "joiner" }) & {
+export type SessionOptions = ({ role: "joiner" } | { role: "host"; title: SessionTitle; palette: Palette }) & {
   sessionId: string;
   identity: StubIdentity;
   localStream: MediaStream | null;
   tiles: Tiles;
+  heading: Heading;
   onEnded: () => void;
   onRemoved?: () => void;
   onError: (message: string) => void;
@@ -35,7 +37,7 @@ const loadIceServers = (): Promise<IceServer[]> =>
     .then((servers) => servers ?? STUN_ONLY);
 
 export const startSession = async (options: SessionOptions): Promise<LiveSession> => {
-  const { sessionId, identity, tiles } = options;
+  const { sessionId, identity, tiles, heading } = options;
   let finished = false;
   let socket: SessionSocket;
 
@@ -67,6 +69,9 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
         const everyone = message.host ? [message.host, ...message.joiners] : message.joiners;
         tiles.update(everyone);
         mesh.sync(everyone);
+        if (message.title && message.host) {
+          heading.show({ title: message.title, hostName: message.host.name, here: everyone.length });
+        }
         return;
       }
       case "signal":
@@ -87,7 +92,7 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
   const { id, name } = identity;
   socket.send(
     options.role === "host"
-      ? { type: "hello", id, name, role: "host", palette: options.palette }
+      ? { type: "hello", id, name, role: "host", title: options.title, palette: options.palette }
       : { type: "hello", id, name, role: "joiner" },
   );
 

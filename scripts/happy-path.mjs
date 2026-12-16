@@ -23,6 +23,7 @@ const context = async (options) => {
 const SHOTS = new URL("../artifacts/", import.meta.url).pathname;
 const TIMEOUT = 20_000;
 const LOWEST_ID_SO_JOINER_IS_IMPOLITE = "0";
+const TITLE = "Sunday deep work";
 
 const isUp = () => fetch(`${BASE}/api/session/ping`).then((r) => r.ok, () => false);
 
@@ -75,6 +76,18 @@ const BLUSH_BG = "rgb(247, 198, 217)";
 const pageColour = (page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
 const shot = (page, name) => page.screenshot({ path: `${SHOTS}${name}.png` });
+
+const text = (page, testId) => page.getByTestId(testId).textContent();
+
+const helloReply = (sessionId, hello) =>
+  new Promise((resolve) => {
+    const socket = new WebSocket(`${BASE.replace(/^http/, "ws")}/api/session/${sessionId}/ws`);
+    socket.addEventListener("open", () => socket.send(JSON.stringify(hello)));
+    socket.addEventListener("message", (event) => {
+      resolve(JSON.parse(String(event.data)));
+      socket.close();
+    });
+  });
 
 const appears = (locator) => locator.waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
 
@@ -141,7 +154,22 @@ try {
   check("joiner sees 'not live' for a session that has not started", true);
   check("joiner has no Join button when the session is not live", (await joiner.getByTestId("join").count()) === 0);
 
+  const unnamed = `unnamed-${Date.now()}`;
+  for (const [label, title] of [["no", undefined], ["a blank", "   "], ["a 61-character", "x".repeat(61)]]) {
+    const reply = await helloReply(unnamed, { type: "hello", id: "h1", name: "Hana", role: "host", title });
+    check(`the server refuses to go live with ${label} session name (${reply.message})`, reply.type === "error" && /session name/.test(reply.message));
+  }
+  const unnamedStatus = await (await fetch(`${BASE}/api/session/${unnamed}`)).json();
+  check(`a refused go-live leaves the session not live (${unnamedStatus.phase})`, unnamedStatus.phase === "waiting");
+
   await host.goto(BASE);
+  await host.getByTestId("go-live").click();
+  check(
+    "the go-live form asks for a session name first",
+    (await host.getByTestId("error").textContent()) === "Name your session to go live." &&
+      (await host.getByTestId("share-link").count()) === 0,
+  );
+  await host.getByTestId("title-input").fill(`  ${TITLE} `);
   await host.getByTestId("name-input").fill("Hana");
   await host.getByTestId("palette-custom").click();
   await host.getByTestId("custom-bg").fill("#777777");
@@ -162,15 +190,22 @@ try {
   check("host has a Copy link button", (await host.getByTestId("copy-link").count()) === 1);
   await playing(host, '[data-self="true"] video');
   check("host sees their own preview playing", true);
+  await host.getByTestId("session-title").getByText(TITLE, { exact: true }).waitFor({ timeout: TIMEOUT });
+  check("host sees their session name as the headline", true);
   await shot(host, "01-host-live");
 
   await joiner.goto(link);
-  await joiner.getByText("Hosted by Hana. Live now.").waitFor({ timeout: TIMEOUT });
-  check("joiner sees the host's name and that the session is live", true);
+  await joiner.getByText("Live now.").waitFor({ timeout: TIMEOUT });
+  check(`joiner's lobby headline is the session name (${await text(joiner, "session-title")})`, (await text(joiner, "session-title")) === TITLE);
+  check(`joiner's lobby names the host and the head count (${await text(joiner, "session-byline")})`, (await text(joiner, "session-byline")) === "with Hana · 1 here");
   check(`joiner's lobby uses the host's Blush palette (${await pageColour(joiner)})`, (await pageColour(joiner)) === BLUSH_BG);
+  await shot(joiner, "01-joiner-lobby");
   await joiner.getByTestId("join").click();
   await playing(joiner, '[data-role="host"] video');
   check("joiner sees the host's video playing (videoWidth > 0)", true);
+  await joiner.getByTestId("session-byline").getByText("with Hana · 2 here").waitFor({ timeout: TIMEOUT });
+  check(`joiner's live headline is the session name (${await text(joiner, "session-title")})`, (await text(joiner, "session-title")) === TITLE);
+  check("joiner's live byline counts the host and the joiner", true);
   check(`joiner's live room uses the host's Blush palette (${await pageColour(joiner)})`, (await pageColour(joiner)) === BLUSH_BG);
   check(
     "joiner receives an audio track from the host",
@@ -246,8 +281,13 @@ try {
   check(`joiner keeps the Blush palette after the host refreshes (${await pageColour(joiner)})`, (await pageColour(joiner)) === BLUSH_BG);
   const joinerStatus = await joiner.getByTestId("session-status").textContent();
   check(`joiner's status shows no error after the host refresh (${joinerStatus})`, joinerStatus === "Joined");
+  check(`joiner still sees the session name after the host refresh (${await text(joiner, "session-title")})`, (await text(joiner, "session-title")) === TITLE);
+  check(`host sees the same session name after a refresh (${await text(host, "session-title")})`, (await text(host, "session-title")) === TITLE);
   const status = await (await fetch(`${BASE}/api/session/${link.split("/").pop()}`)).json();
-  check(`session stays live with the same host (${status.phase}, ${status.hostName})`, status.phase === "live" && status.hostName === "Hana");
+  check(
+    `session stays live with the same host and name (${status.phase}, ${status.hostName}, ${status.title})`,
+    status.phase === "live" && status.hostName === "Hana" && status.title === TITLE,
+  );
   await shot(host, "03b-host-after-refresh");
   await shot(joiner, "03b-joiner-after-host-refresh");
 
@@ -274,6 +314,8 @@ try {
   await blocked.goto(link);
   await blocked.getByTestId("name-input").fill("Ben");
   await blocked.getByTestId("continue").click();
+  await blocked.getByTestId("join").waitFor({ timeout: TIMEOUT });
+  check(`a late joiner's lobby shows the session name (${await text(blocked, "session-title")})`, (await text(blocked, "session-title")) === TITLE);
   await blocked.getByTestId("join").click();
   await blocked.getByTestId("camera-toggle").click();
   await blocked.getByTestId("camera-help").getByText(/Allow/).waitFor({ timeout: TIMEOUT });
@@ -306,7 +348,7 @@ try {
   const greyHost = new WebSocket(`${BASE.replace(/^http/, "ws")}/api/session/grey-${Date.now()}/ws`);
   const greyReply = new Promise((resolve) => greyHost.addEventListener("message", (event) => resolve(JSON.parse(String(event.data)))));
   await new Promise((resolve) => greyHost.addEventListener("open", resolve));
-  greyHost.send(JSON.stringify({ type: "hello", id: "grey-host", name: "Gus", role: "host", palette: { bg: "#777777", accent: "#888888" } }));
+  greyHost.send(JSON.stringify({ type: "hello", id: "grey-host", name: "Gus", role: "host", title: "Grey test", palette: { bg: "#777777", accent: "#888888" } }));
   const grey = await greyReply;
   check(`the server rejects a host going live with an unreadable palette (${grey.message})`, grey.type === "error" && /hard to read/.test(grey.message));
   greyHost.close();

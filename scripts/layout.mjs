@@ -7,6 +7,7 @@ const SHOTS = new URL("../artifacts/", import.meta.url).pathname;
 const CSS = await readFile(new URL("../public/style.css", import.meta.url), "utf8");
 const TIMEOUT = 20_000;
 const WIDTHS = [1280, 375, 320];
+const LONG_TITLE = "Sunday deep work sprint with the Thursday night writing crew";
 
 const check = (label, condition, detail = "") => {
   if (!condition) throw new Error(`FAIL: ${label} ${detail}`);
@@ -127,6 +128,7 @@ const audit = (page) =>
       if (r.right > vw + 0.5 || r.left < -0.5) problems.push(`${name} cut off (${Math.round(r.left)}..${Math.round(r.right)})`);
       if (node.matches("button, input") && (r.height < 43.5 || r.width < 43.5)) problems.push(`${name} touch target ${Math.round(r.width)}x${Math.round(r.height)}`);
       if (node.matches(".label") && parseFloat(getComputedStyle(node).fontSize) < 14) problems.push(`${name} name under 14px`);
+      if (node.matches(".title") && node.scrollWidth > node.clientWidth + 0.5) problems.push("session name cut off sideways");
       if (node.matches(".label") && node.textContent.length <= 10 && node.scrollWidth > node.clientWidth + 1) problems.push(`short name "${node.textContent}" cut off`);
     }
     return problems;
@@ -160,13 +162,14 @@ const smallScreens = async (browser, width) => {
   await host.getByTestId("custom-accent").fill("#888888");
   await screen(host, width, "host start unreadable");
   await host.getByTestId("palette-poster").click();
+  await host.getByTestId("title-input").fill(LONG_TITLE);
   await host.getByTestId("name-input").fill("Hana");
   await host.getByTestId("go-live").click();
   await host.getByTestId("share-link").waitFor({ timeout: TIMEOUT });
   const link = await host.getByTestId("share-link").inputValue();
 
   await joiner.goto(link);
-  await joiner.getByText("Hosted by Hana. Live now.").waitFor({ timeout: TIMEOUT });
+  await joiner.getByText("Live now.").waitFor({ timeout: TIMEOUT });
   await screen(joiner, width, "lobby live");
   await joiner.getByTestId("join").click();
   await host.locator('[data-tile="Ana"]').waitFor({ timeout: TIMEOUT });
@@ -213,6 +216,7 @@ const palettes = async (browser) => {
     const joiner = await joinerCtx.newPage();
     await host.goto(BASE);
     await host.getByTestId("name-input").fill("Hana");
+    await host.getByTestId("title-input").fill("Sunday deep work");
     await host.getByTestId(`palette-${id}`).click();
     await host.getByTestId("go-live").click();
     await host.getByTestId("share-link").waitFor({ timeout: TIMEOUT });
@@ -312,6 +316,7 @@ const liveRoom = async (browser, width) => {
   await addCrowd(joiner);
 
   await host.goto(BASE);
+  await host.getByTestId("title-input").fill(LONG_TITLE);
   await host.getByTestId("name-input").fill("Hana");
   await host.getByTestId("go-live").click();
   await host.getByTestId("share-link").waitFor({ timeout: TIMEOUT });
@@ -324,6 +329,13 @@ const liveRoom = async (browser, width) => {
 
   for (const [role, page] of [["host", host], ["joiner", joiner]]) {
     const tag = `${role} live view with ${CROWD + 1} members at ${width}px`;
+    const title = await page.getByTestId("session-title").textContent();
+    check(`${tag}: headline is the full 60-character session name`, title === LONG_TITLE, title);
+    const sizes = await page.evaluate(() => ({
+      title: parseFloat(getComputedStyle(document.querySelector(".title")).fontSize),
+      mark: parseFloat(getComputedStyle(document.querySelector(".mark")).fontSize),
+    }));
+    check(`${tag}: session name (${sizes.title}px) is bigger than the Cuppa mark (${sizes.mark}px)`, sizes.title >= 28 && sizes.mark <= 16);
     check(`${tag}: renders the crowd`, (await page.locator('[data-role="joiner"]').count()) === CROWD + 1);
     const cutNames = await page.evaluate(() =>
       [...document.querySelectorAll('[data-role="joiner"] .label')]

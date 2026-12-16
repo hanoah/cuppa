@@ -29,7 +29,8 @@ Text is ink on bg, panel or second, panel on an ink label, or on-accent on accen
 
 - The page is the background colour. Panels and inputs are the panel colour.
 - The host stage has a green frame and backdrop with an 8px hard ink shadow. Joiner tiles are cream with 3px ink borders.
-- The wordmark is heavy, uppercase, tightly spaced, 44px on desktop and 34px on a phone.
+- The wordmark is heavy, uppercase, tightly spaced, 44px on desktop and 34px on a phone. In the lobby and the live room it shrinks to a 15px corner mark, because the session name is the headline there.
+- The session name is Arial Black at `clamp(28px, 6vw, 56px)` in normal case, wrapping onto as many lines as it needs. Under it, a monospace byline reads "with <host> · N here".
 - Buttons have a 3px ink border, square corners, a 4px hard ink shadow and uppercase heavy type. Main actions are green and secondary actions are cream. End session is ink with a cream label so nobody mistakes it for a main action.
 - Small status text is uppercase monospace.
 - Names on video tiles are at least 14px, bold, normal case, cream on an ink label.
