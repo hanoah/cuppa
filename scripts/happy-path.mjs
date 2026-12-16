@@ -22,6 +22,7 @@ const context = async (options) => {
 };
 const SHOTS = new URL("../artifacts/", import.meta.url).pathname;
 const TIMEOUT = 20_000;
+const LOWEST_ID_SO_JOINER_IS_IMPOLITE = "0";
 
 const isUp = () => fetch(`${BASE}/api/session/ping`).then((r) => r.ok, () => false);
 
@@ -72,6 +73,24 @@ const energyGainOver = async (page, ms) => {
 
 const shot = (page, name) => page.screenshot({ path: `${SHOTS}${name}.png` });
 
+const appears = (locator) => locator.waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
+
+const framesAdvance = (page, selector) =>
+  page.evaluate(async (sel) => {
+    const frames = () => document.querySelector(sel)?.getVideoPlaybackQuality().totalVideoFrames ?? 0;
+    const before = frames();
+    await new Promise((r) => setTimeout(r, 1000));
+    return frames() > before;
+  }, selector);
+
+const framesAdvanceWithin = async (page, selector, ms) => {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (await framesAdvance(page, selector)) return true;
+  }
+  return false;
+};
+
 const phone = { ...devices["iPhone 13"] };
 delete phone.defaultBrowserType;
 
@@ -108,6 +127,7 @@ try {
 
   const host = await hostContext.newPage();
   const joiner = await joinerContext.newPage();
+  await joiner.addInitScript((id) => sessionStorage.setItem("cuppa.id", id), LOWEST_ID_SO_JOINER_IS_IMPOLITE);
   const errors = [];
   for (const page of [host, joiner]) page.on("pageerror", (error) => errors.push(error.message));
 
@@ -193,6 +213,38 @@ try {
   await joiner.getByTestId("camera-toggle").click();
   await host.locator('[data-tile="Ana"][data-camera="false"]').waitFor({ timeout: TIMEOUT });
   check("host sees the joiner's camera go off", true);
+
+  await host.reload();
+  check(
+    "host lands back in the same live session after a refresh",
+    (await appears(host.getByTestId("share-link"))) && (await host.getByTestId("share-link").inputValue()) === link,
+  );
+  check("host sees the joiner's tile again after a refresh", await appears(host.locator('[data-tile="Ana"]')));
+  check(
+    "joiner gets fresh host video within 10s of the host refreshing",
+    await framesAdvanceWithin(joiner, '[data-role="host"] video', 10_000),
+  );
+  check("joiner still sees exactly one host", (await joiner.locator('[data-role="host"]').count()) === 1);
+  const joinerStatus = await joiner.getByTestId("session-status").textContent();
+  check(`joiner's status shows no error after the host refresh (${joinerStatus})`, joinerStatus === "Joined");
+  const status = await (await fetch(`${BASE}/api/session/${link.split("/").pop()}`)).json();
+  check(`session stays live with the same host (${status.phase}, ${status.hostName})`, status.phase === "live" && status.hostName === "Hana");
+  await shot(host, "03b-host-after-refresh");
+  await shot(joiner, "03b-joiner-after-host-refresh");
+
+  await joiner.reload();
+  await joiner.getByTestId("join").click();
+  check(
+    "joiner who refreshes and joins again sees fresh host video",
+    await framesAdvanceWithin(joiner, '[data-role="host"] video', 10_000),
+  );
+  await joiner.getByTestId("camera-toggle").click();
+  check(
+    "host gets fresh video from a joiner who refreshed",
+    await framesAdvanceWithin(host, '[data-tile="Ana"] video', 10_000),
+  );
+  check("host sees exactly one tile for the refreshed joiner", (await host.locator('[data-tile="Ana"]').count()) === 1);
+  await joiner.getByTestId("camera-toggle").click();
 
   const denied = await context(phone);
   await denied.addInitScript(() => {

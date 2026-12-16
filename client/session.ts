@@ -1,5 +1,5 @@
 import { parseIceServers, STUN_ONLY, type IceServer } from "../shared/ice.ts";
-import type { ParticipantId, Role, ServerMessage, StubIdentity } from "../shared/protocol.ts";
+import type { ParticipantId, Role, ServerMessage, SessionStatus, StubIdentity } from "../shared/protocol.ts";
 import { Mesh } from "./mesh.ts";
 import { connectSession, type SessionSocket } from "./socket.ts";
 import type { Tiles } from "./tiles.ts";
@@ -22,6 +22,9 @@ export type LiveSession = {
   end: () => void;
   remove: (id: ParticipantId) => void;
 };
+
+export const fetchStatus = async (sessionId: string): Promise<SessionStatus> =>
+  (await fetch(`/api/session/${sessionId}`)).json() as Promise<SessionStatus>;
 
 const loadIceServers = (): Promise<IceServer[]> =>
   fetch("/api/ice")
@@ -60,7 +63,7 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
       case "roster": {
         const everyone = message.host ? [message.host, ...message.joiners] : message.joiners;
         tiles.update(everyone);
-        mesh.sync(everyone.map((p) => p.id));
+        mesh.sync(everyone);
         return;
       }
       case "signal":

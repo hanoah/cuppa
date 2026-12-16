@@ -1,12 +1,37 @@
+import type { StubIdentity } from "../shared/protocol.ts";
 import { el, mount } from "./dom.ts";
 import { loadIdentity, signIn } from "./identity.ts";
-import { startSession, type LiveSession } from "./session.ts";
+import { fetchStatus, startSession, type LiveSession } from "./session.ts";
 import { Tiles } from "./tiles.ts";
 
+const HOSTING_KEY = "cuppa.hosting";
+
 export const showHost = (root: HTMLElement): void => {
+  const hosting = sessionStorage.getItem(HOSTING_KEY);
+  const identity = loadIdentity();
+  if (hosting && identity) void resume(root, hosting, identity);
+  else showGoLive(root);
+};
+
+const resume = async (root: HTMLElement, sessionId: string, identity: StubIdentity): Promise<void> => {
+  const status = await fetchStatus(sessionId).catch(() => null);
+  if (status?.phase !== "live") {
+    sessionStorage.removeItem(HOSTING_KEY);
+    return showGoLive(root);
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+    await goLiveWith(root, sessionId, identity, stream);
+  } catch (cause) {
+    sessionStorage.removeItem(HOSTING_KEY);
+    showGoLive(root, describeMediaError(cause));
+  }
+};
+
+const showGoLive = (root: HTMLElement, problem = ""): void => {
   const name = el("input", { "data-testid": "name-input", placeholder: "Your name", maxlength: "40" });
   name.value = loadIdentity()?.name ?? "";
-  const error = el("p", { class: "error", "data-testid": "error" });
+  const error = el("p", { class: "error", "data-testid": "error" }, problem);
   const goLive = el("button", { class: "primary", "data-testid": "go-live" }, "Go live");
 
   goLive.addEventListener("click", async () => {
@@ -44,7 +69,7 @@ export const showHost = (root: HTMLElement): void => {
 const goLiveWith = async (
   root: HTMLElement,
   sessionId: string,
-  identity: NonNullable<ReturnType<typeof loadIdentity>>,
+  identity: StubIdentity,
   stream: MediaStream,
 ): Promise<void> => {
   const link = `${location.origin}/s/${sessionId}`;
@@ -71,6 +96,7 @@ const goLiveWith = async (
     localStream: stream,
     tiles,
     onEnded: () => {
+      sessionStorage.removeItem(HOSTING_KEY);
       for (const track of stream.getTracks()) track.stop();
       status.textContent = "Session ended";
       status.dataset.state = "ended";
@@ -82,6 +108,7 @@ const goLiveWith = async (
       status.textContent = message;
     },
   });
+  sessionStorage.setItem(HOSTING_KEY, sessionId);
   end.addEventListener("click", () => live.end());
 
   const flip = (button: HTMLElement, kind: MediaStreamTrack["kind"], label: string, announce: (on: boolean) => void) =>
