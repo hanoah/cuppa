@@ -127,6 +127,7 @@ const audit = (page) =>
       if (r.right > vw + 0.5 || r.left < -0.5) problems.push(`${name} cut off (${Math.round(r.left)}..${Math.round(r.right)})`);
       if (node.matches("button, input") && (r.height < 43.5 || r.width < 43.5)) problems.push(`${name} touch target ${Math.round(r.width)}x${Math.round(r.height)}`);
       if (node.matches(".label") && parseFloat(getComputedStyle(node).fontSize) < 14) problems.push(`${name} name under 14px`);
+      if (node.matches(".label") && node.textContent.length <= 10 && node.scrollWidth > node.clientWidth + 1) problems.push(`short name "${node.textContent}" cut off`);
     }
     return problems;
   });
@@ -283,6 +284,12 @@ const liveRoom = async (browser, width) => {
   for (const [role, page] of [["host", host], ["joiner", joiner]]) {
     const tag = `${role} live view with ${CROWD + 1} members at ${width}px`;
     check(`${tag}: renders the crowd`, (await page.locator('[data-role="joiner"]').count()) === CROWD + 1);
+    const cutNames = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-role="joiner"] .label')]
+        .filter((label) => label.textContent.length <= 10 && label.scrollWidth > label.clientWidth + 1)
+        .map((label) => label.textContent),
+    );
+    check(`${tag}: short names like "Member 12" are not cut off`, cutNames.length === 0, `${cutNames.length} cut, e.g. ${cutNames.slice(0, 3).join(", ")}`);
     await page.mouse.move(0, 0);
     let problems = await stageProblems(page, STRIP_BUTTONS[role]);
     check(`${tag}, top: host, strip and its buttons in view, own camera clear of the host, no sideways scroll`, problems.length === 0, problems.join("; "));
