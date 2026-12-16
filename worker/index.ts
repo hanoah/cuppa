@@ -1,16 +1,23 @@
 import { parseIceServers, STUN_ONLY, type IceServer } from "../shared/ice.ts";
 import { PLACE_HEADER, placeOf, SESSION_ID_HEADER } from "../shared/tally.ts";
+import { BRAND_CARD_PATH, headTags, previewOf, previewTitle, type Preview } from "../shared/preview.ts";
+import type { SessionStatus } from "../shared/protocol.ts";
+import { renderCard } from "./card.ts";
 import { Session } from "./session.ts";
 
 export { Session };
 
 type Env = {
+  ASSETS: Fetcher;
   SESSION: DurableObjectNamespace;
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;
 };
 
 const ROUTE = /^\/api\/session\/([A-Za-z0-9_-]{1,64})(\/ws)?$/;
+const CARD_ROUTE = /^\/api\/session\/([A-Za-z0-9_-]{1,64})\/card\.png$/;
+const PAGE_ROUTE = /^\/(?:s\/([A-Za-z0-9_-]{1,64}))?$/;
+const CARD_CACHE_SECONDS = 300;
 const TURN_TTL_SECONDS = 24 * 60 * 60;
 
 /** Short-lived relay credentials from Cloudflare TURN, so joiners on mobile data can connect. */
@@ -29,17 +36,56 @@ const iceServers = async (env: Env): Promise<IceServer[]> => {
   return servers ?? STUN_ONLY;
 };
 
+const session = (env: Env, id: string) => env.SESSION.get(env.SESSION.idFromName(id));
+
+const sessionStatus = (env: Env, id: string): Promise<SessionStatus | null> =>
+  session(env, id)
+    .fetch(`https://session/api/session/${id}`)
+    .then((response) => (response.ok ? response.json<SessionStatus>() : null))
+    .catch(() => null);
+
+/** The SPA shell with tags that make a shared link unfurl as the session, not a blank Cuppa page. */
+const page = async (request: Request, env: Env, id: string | undefined): Promise<Response> => {
+  const url = new URL(request.url);
+  const preview: Preview = id ? previewOf(id, await sessionStatus(env, id)) : { kind: "brand" };
+  const shell = await env.ASSETS.fetch(new URL("/", url));
+  return new HTMLRewriter()
+    .on("title", { element: (title) => void title.setInnerContent(previewTitle(preview)) })
+    .on("head", { element: (head) => void head.append(headTags(preview, url.origin), { html: true }) })
+    .transform(shell);
+};
+
+const card = async (request: Request, env: Env, ctx: ExecutionContext, id: string): Promise<Response> => {
+  const cached = await caches.default.match(request);
+  if (cached) return cached;
+  try {
+    const png = await renderCard(previewOf(id, await sessionStatus(env, id)));
+    const response = new Response(png, {
+      headers: { "Content-Type": "image/png", "Cache-Control": `public, max-age=${CARD_CACHE_SECONDS}` },
+    });
+    ctx.waitUntil(caches.default.put(request, response.clone()));
+    return response;
+  } catch (error) {
+    console.error("card render failed, serving the brand card", error);
+    return env.ASSETS.fetch(new URL(BRAND_CARD_PATH, request.url));
+  }
+};
+
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
     if (pathname === "/api/ice") {
       return Response.json({ iceServers: await iceServers(env) }, { headers: { "Cache-Control": "no-store" } });
     }
+    const pageMatch = PAGE_ROUTE.exec(pathname);
+    if (pageMatch) return page(request, env, pageMatch[1]);
+    const cardMatch = CARD_ROUTE.exec(pathname);
+    if (cardMatch) return card(request, env, ctx, cardMatch[1]!);
     const match = ROUTE.exec(pathname);
     if (!match) return new Response("not found", { status: 404 });
     const forwarded = new Request(request);
     forwarded.headers.set(SESSION_ID_HEADER, match[1]!);
     forwarded.headers.set(PLACE_HEADER, JSON.stringify(placeOf(request.cf)));
-    return env.SESSION.get(env.SESSION.idFromName(match[1]!)).fetch(forwarded);
+    return session(env, match[1]!).fetch(forwarded);
   },
 };

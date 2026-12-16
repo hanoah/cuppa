@@ -11,12 +11,17 @@
     "happy-path": "npm run build && node scripts/happy-path.mjs",
     "sessions": "node scripts/sessions.mjs",
     "tracker": "node scripts/tracker.mjs",
-    "sessions:local": "node scripts/sessions.mjs --local"
+    "sessions:local": "node scripts/sessions.mjs --local",
+    "preview": "npm run build && node scripts/preview.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261210.1",
+    "@fontsource/archivo-black": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@resvg/resvg-wasm": "^2.6.2",
     "esbuild": "^0.28.2",
     "playwright": "^1.66.0",
+    "satori": "^0.65.0",
     "typescript": "^7.0.2",
     "vitest": "^4.1.12",
     "wrangler": "^4.173.1"
