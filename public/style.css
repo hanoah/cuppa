@@ -1,56 +1,182 @@
 :root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  --green: #00a446;
+  --cream: #ffeea4;
+  --blue: #8ebbda;
+  --ink: #111111;
+  --heavy: "Arial Black", "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --border: 3px solid var(--ink);
+  font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  color: var(--ink);
+}
+* {
+  box-sizing: border-box;
 }
 body {
   margin: 0;
+  min-height: 100vh;
+  background: var(--blue);
 }
 main {
-  max-width: 960px;
+  max-width: 1100px;
   margin: 0 auto;
-  padding: 1rem;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+}
+main > * {
+  margin: 0;
+}
+h1 {
+  font: 900 44px/1 var(--heavy);
+  letter-spacing: -2px;
+  text-transform: uppercase;
 }
 label {
   display: grid;
-  gap: 0.25rem;
-  margin: 1rem 0;
+  gap: 6px;
+  font: 700 13px/1.2 var(--mono);
+  text-transform: uppercase;
 }
 input,
 button {
   font: inherit;
-  padding: 0.5rem 0.75rem;
+  color: var(--ink);
+  border: var(--border);
+  border-radius: 0;
+  padding: 10px 14px;
+}
+input {
+  background: var(--cream);
+  font: 14px var(--mono);
+}
+input::placeholder {
+  color: var(--ink);
+  opacity: 0.7;
+}
+button {
+  background: var(--cream);
+  box-shadow: 4px 4px 0 var(--ink);
+  font: 13px var(--heavy);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+button:disabled {
+  box-shadow: none;
+  transform: translate(4px, 4px);
+  cursor: not-allowed;
+}
+:is(input, button):focus-visible {
+  outline: var(--border);
+  outline-offset: 3px;
+}
+.primary {
+  background: var(--green);
+}
+.danger {
+  background: var(--ink);
+  color: var(--cream);
 }
 .row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 1rem 0;
+  gap: 12px;
+  width: 100%;
 }
 .row input {
   flex: 1 1 14rem;
 }
-.danger {
-  background: #b3261e;
-  color: white;
-  border: 0;
-  border-radius: 4px;
-}
 .error {
-  color: #b3261e;
+  padding: 8px 12px;
+  background: var(--cream);
+  border: var(--border);
+  font-weight: 700;
+}
+.error:empty {
+  display: none;
+}
+@media (max-width: 600px) {
+  main {
+    padding: 16px;
+    gap: 14px;
+  }
+  h1 {
+    font-size: 34px;
+  }
+}
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.top h1 {
+  margin-right: auto;
+}
+.status {
+  font: 700 13px/1 var(--mono);
+  text-transform: uppercase;
+}
+.status:not([data-state])::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--green);
+}
+.panel {
+  background: var(--cream);
+  border: var(--border);
+  box-shadow: 6px 6px 0 var(--ink);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.panel > * {
+  margin: 0;
 }
 .tiles {
   display: grid;
+  gap: 18px;
+  width: 100%;
+}
+.tiles:has([data-role="host"][data-self="true"]) {
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .tiles:has([data-role="host"][data-self="true"]) {
+    grid-template-columns: 1.4fr 1fr;
+  }
+}
+.stage:empty,
+.people:empty {
+  display: none;
+}
+.people {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 0.75rem;
+  gap: 16px;
+  justify-items: stretch;
 }
 .tile {
   position: relative;
   aspect-ratio: 4 / 3;
-  background: #222;
-  border-radius: 8px;
+  background: var(--cream);
+  border: var(--border);
   overflow: hidden;
 }
+.stage .tile {
+  background: var(--green);
+  box-shadow: 8px 8px 0 var(--ink);
+}
 .tile video {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -58,12 +184,35 @@ button {
 .tile[data-camera="false"] video {
   visibility: hidden;
 }
+.tile[data-camera="false"]::before {
+  content: attr(data-initial);
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 34%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: var(--border);
+  border-radius: 50%;
+  background: var(--blue);
+  font: 900 clamp(16px, 3vw, 30px) var(--heavy);
+}
 .tile .label {
   position: absolute;
-  left: 0.5rem;
-  bottom: 0.5rem;
-  color: white;
-  background: rgb(0 0 0 / 0.55);
-  padding: 0.1rem 0.4rem;
-  border-radius: 4px;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  padding: 3px 8px;
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .people {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
