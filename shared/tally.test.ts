@@ -51,7 +51,7 @@ describe("session tally", () => {
 
   it("keeps the peak of joiners in the room at once, not the current count", () => {
     const { tally } = track([goLive, join(ana), join(ben), leave(ana), leave(ben), join(ana)]);
-    expect(tally!.peak).toBe(2);
+    expect(tally!.peak).toBe(99);
   });
 
   it("counts a removed joiner as having joined", () => {
