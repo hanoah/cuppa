@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseClientMessage, type Participant, type ParticipantId } from "./protocol.ts";
+import { parseClientMessage, type ConnectionId, type Participant, type ParticipantId } from "./protocol.ts";
 import { initialRoom, isRemoved, roomWithRemoved, toRoster, transition, type Room, type RoomEvent } from "./room.ts";
 
 const person = (id: string, role: Participant["role"]): Participant => ({
@@ -8,6 +8,7 @@ const person = (id: string, role: Participant["role"]): Participant => ({
   role,
   camera: false,
   muted: false,
+  connectionId: `${id}-1` as ConnectionId,
 });
 const host = person("host", "host");
 const ana = person("ana", "joiner");
@@ -97,6 +98,19 @@ describe("room transitions", () => {
       participant: { ...ana, id: host.id },
     });
     expect(result.ok).toBe(false);
+  });
+
+  it("lists a reconnecting host under their new connection", () => {
+    const back = { ...host, connectionId: "host-2" as ConnectionId, camera: true };
+    const room = run([{ type: "hello", participant: ana }, { type: "hello", participant: back }], live());
+    expect(toRoster(room).host).toEqual(back);
+    expect(toRoster(room).joiners).toEqual([ana]);
+  });
+
+  it("lists a rejoining joiner under their new connection", () => {
+    const back = { ...ana, connectionId: "ana-2" as ConnectionId };
+    const room = run([{ type: "hello", participant: ana }, { type: "hello", participant: back }], live());
+    expect(toRoster(room).joiners).toEqual([back]);
   });
 
   it("rejects a second host but lets the same host reconnect", () => {

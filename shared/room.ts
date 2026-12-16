@@ -57,7 +57,7 @@ const hello = (room: Room, participant: Participant): Result<Room> => {
     }
     // The same id may re-say hello so a host can reconnect.
     return room.host.id === participant.id
-      ? ok({ ...room, host: { ...room.host, name: participant.name } })
+      ? ok({ ...room, host: participant })
       : reject("this session already has a host");
   }
 

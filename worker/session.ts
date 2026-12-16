@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   parseClientMessage,
   type ClientMessage,
+  type ConnectionId,
   type ParticipantId,
   type ServerMessage,
   type SessionStatus,
@@ -79,7 +80,14 @@ export class Session extends DurableObject {
     const { id, name, role } = message;
     const result = transition(this.room, {
       type: "hello",
-      participant: { id, name, role, camera: role === "host", muted: false },
+      participant: {
+        id,
+        name,
+        role,
+        camera: role === "host",
+        muted: false,
+        connectionId: crypto.randomUUID() as ConnectionId,
+      },
     });
     if (!result.ok) {
       send(socket, isRemoved(this.room, id) ? { type: "removed" } : { type: "error", message: result.error });

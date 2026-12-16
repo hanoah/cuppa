@@ -63,7 +63,7 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
       case "roster": {
         const everyone = message.host ? [message.host, ...message.joiners] : message.joiners;
         tiles.update(everyone);
-        mesh.sync(everyone.map((p) => p.id));
+        mesh.sync(everyone);
         return;
       }
       case "signal":
