@@ -1,11 +1,13 @@
 import { parseIceServers, STUN_ONLY, type IceServer } from "../shared/ice.ts";
+import type { Palette } from "../shared/palette.ts";
 import type { ParticipantId, ServerMessage, SessionStatus, SessionTitle, StubIdentity } from "../shared/protocol.ts";
 import type { Heading } from "./heading.ts";
 import { Mesh } from "./mesh.ts";
 import { connectSession, type SessionSocket } from "./socket.ts";
+import { applyTheme } from "./theme.ts";
 import type { Tiles } from "./tiles.ts";
 
-export type SessionOptions = ({ role: "joiner" } | { role: "host"; title: SessionTitle }) & {
+export type SessionOptions = ({ role: "joiner" } | { role: "host"; title: SessionTitle; palette: Palette }) & {
   sessionId: string;
   identity: StubIdentity;
   localStream: MediaStream | null;
@@ -63,6 +65,7 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
   const onMessage = (message: ServerMessage) => {
     switch (message.type) {
       case "roster": {
+        if (message.palette) applyTheme(message.palette);
         const everyone = message.host ? [message.host, ...message.joiners] : message.joiners;
         tiles.update(everyone);
         mesh.sync(everyone);
@@ -89,7 +92,7 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
   const { id, name } = identity;
   socket.send(
     options.role === "host"
-      ? { type: "hello", id, name, role: "host", title: options.title }
+      ? { type: "hello", id, name, role: "host", title: options.title, palette: options.palette }
       : { type: "hello", id, name, role: "joiner" },
   );
 

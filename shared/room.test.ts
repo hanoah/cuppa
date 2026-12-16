@@ -7,6 +7,7 @@ import {
   type SessionTitle,
 } from "./protocol.ts";
 import { initialRoom, isRemoved, restoredRoom, toRoster, transition, type Room, type RoomEvent } from "./room.ts";
+import { parseHex, POSTER, type Palette } from "./palette.ts";
 
 const person = (id: string, role: Participant["role"]): Participant => ({
   id: id as ParticipantId,
@@ -28,7 +29,7 @@ const run = (events: RoomEvent[], from: Room = initialRoom): Room =>
     return result.value;
   }, from);
 
-const live = () => run([{ type: "hello", participant: host, title: sunday }]);
+const live = () => run([{ type: "hello", participant: host, title: sunday, palette: POSTER }]);
 
 describe("room transitions", () => {
   it("goes live on the first host hello", () => {
@@ -39,7 +40,7 @@ describe("room transitions", () => {
 
   it("lets joiners in once live and lists them in the roster", () => {
     const room = run([
-      { type: "hello", participant: host, title: sunday },
+      { type: "hello", participant: host, title: sunday, palette: POSTER },
       { type: "hello", participant: ana },
       { type: "hello", participant: ben },
     ]);
@@ -63,7 +64,7 @@ describe("room transitions", () => {
 
   it("turns a joiner camera on and off without touching others", () => {
     const joined = run([
-      { type: "hello", participant: host, title: sunday },
+      { type: "hello", participant: host, title: sunday, palette: POSTER },
       { type: "hello", participant: ana },
       { type: "hello", participant: ben },
     ]);
@@ -75,7 +76,7 @@ describe("room transitions", () => {
 
   it("removes a joiner who leaves", () => {
     const room = run([
-      { type: "hello", participant: host, title: sunday },
+      { type: "hello", participant: host, title: sunday, palette: POSTER },
       { type: "hello", participant: ana },
       { type: "leave", id: ana.id },
     ]);
@@ -144,23 +145,49 @@ describe("session name", () => {
   });
 
   it("rejects going live without a session name", () => {
-    expect(transition(initialRoom, { type: "hello", participant: host }).ok).toBe(false);
+    expect(transition(initialRoom, { type: "hello", participant: host, palette: POSTER })).toEqual({
+      ok: false,
+      error: "going live needs a session name",
+    });
   });
 
   it("keeps the first name when the host reconnects", () => {
-    const room = run([{ type: "hello", participant: host, title: "Renamed" as SessionTitle }], live());
+    const room = run([{ type: "hello", participant: host, title: "Renamed" as SessionTitle, palette: POSTER }], live());
     expect(toRoster(room).title).toBe("Sunday deep work");
   });
 
   it("carries the name into a fresh room seeded from storage", () => {
     const stored = restoredRoom({ removed: [], title: sunday });
-    const room = run([{ type: "hello", participant: host, title: "Renamed" as SessionTitle }], stored);
+    const room = run([{ type: "hello", participant: host, title: "Renamed" as SessionTitle, palette: POSTER }], stored);
     expect(toRoster(room).title).toBe("Sunday deep work");
   });
 
   it("sends no name before the session is live or after it ends", () => {
     expect(toRoster(initialRoom).title).toBeUndefined();
     expect(toRoster(run([{ type: "end", by: host.id }], live())).title).toBeUndefined();
+  });
+});
+
+describe("session palette", () => {
+  const blush: Palette = { bg: parseHex("#F7C6D9")!, accent: parseHex("#E8508A")! };
+
+  it("sends the host's palette to everyone in the roster", () => {
+    const room = run([{ type: "hello", participant: host, title: sunday, palette: blush }, { type: "hello", participant: ana }]);
+    expect(toRoster(room).palette).toEqual(blush);
+  });
+
+  it("keeps the palette the host went live with when they reconnect", () => {
+    const room = run(
+      [{ type: "hello", participant: host, title: sunday, palette: blush }, { type: "hello", participant: host, title: sunday, palette: POSTER }],
+    );
+    expect(toRoster(room).palette).toEqual(blush);
+  });
+
+  it("will not go live without a palette", () => {
+    expect(transition(initialRoom, { type: "hello", participant: host, title: sunday })).toEqual({
+      ok: false,
+      error: "going live needs a palette",
+    });
   });
 });
 
@@ -198,7 +225,7 @@ describe("removing a joiner", () => {
   });
 
   it("carries the block into a fresh room seeded from storage", () => {
-    const room = run([{ type: "hello", participant: host, title: sunday }], restoredRoom({ removed: [ana.id], title: null }));
+    const room = run([{ type: "hello", participant: host, title: sunday, palette: POSTER }], restoredRoom({ removed: [ana.id], title: null }));
     expect(transition(room, { type: "hello", participant: ana }).ok).toBe(false);
   });
 });
@@ -215,15 +242,15 @@ describe("client message parsing", () => {
   });
 
   it("accepts a host hello with a trimmed session name", () => {
-    expect(parse({ type: "hello", id: "h", name: "Hana", role: "host", title: "  Sunday deep work " })).toEqual({
+    expect(parse({ type: "hello", id: "h", name: "Hana", role: "host", title: "  Sunday deep work ", palette: { bg: "#8EBBDA", accent: "#00A446" } })).toEqual({
       ok: true,
-      value: { type: "hello", id: "h", name: "Hana", role: "host", title: "Sunday deep work" },
+      value: { type: "hello", id: "h", name: "Hana", role: "host", title: "Sunday deep work", palette: { bg: "#8EBBDA", accent: "#00A446" } },
     });
   });
 
   it("accepts a session name of exactly 60 characters", () => {
     const title = "x".repeat(60);
-    expect(parse({ type: "hello", id: "h", name: "Hana", role: "host", title })).toMatchObject({
+    expect(parse({ type: "hello", id: "h", name: "Hana", role: "host", title, palette: { bg: "#8EBBDA", accent: "#00A446" } })).toMatchObject({
       ok: true,
       value: { title },
     });
@@ -236,7 +263,7 @@ describe("client message parsing", () => {
     ["over 60 characters", "x".repeat(61)],
     ["not a string", 42],
   ])("rejects a host hello whose session name is %s", (_label, title) => {
-    expect(parse({ type: "hello", id: "h", name: "Hana", role: "host", title })).toEqual({
+    expect(parse({ type: "hello", id: "h", name: "Hana", role: "host", title, palette: { bg: "#8EBBDA", accent: "#00A446" } })).toEqual({
       ok: false,
       error: "going live needs a session name of 1 to 60 characters",
     });
@@ -256,6 +283,23 @@ describe("client message parsing", () => {
     ["signal with unknown data", { type: "signal", to: "a", data: { kind: "ping" } }],
   ])("rejects %s", (_label, message) => {
     expect(parse(message).ok).toBe(false);
+  });
+
+  it("accepts a host hello with a readable palette", () => {
+    const hello = { type: "hello", id: "h", name: "Hana", role: "host", title: "Sunday deep work", palette: { bg: "#1e2a3a", accent: "#f2c14e" } };
+    expect(parse(hello)).toEqual({
+      ok: true,
+      value: { ...hello, palette: { bg: "#1E2A3A", accent: "#F2C14E" } },
+    });
+  });
+
+  it("rejects a host hello with an unreadable palette", () => {
+    const hello = { type: "hello", id: "h", name: "Hana", role: "host", title: "Sunday deep work", palette: { bg: "#777777", accent: "#888888" } };
+    expect(parse(hello)).toEqual({ ok: false, error: "these two colours are hard to read together" });
+  });
+
+  it("rejects a host hello without a palette", () => {
+    expect(parse({ type: "hello", id: "h", name: "Hana", role: "host", title: "Sunday deep work" }).ok).toBe(false);
   });
 
   it("accepts a remove with a valid target", () => {

@@ -3,6 +3,7 @@ import { el, mount } from "./dom.ts";
 import { Heading, topBar } from "./heading.ts";
 import { loadIdentity, signIn } from "./identity.ts";
 import { fetchStatus, startSession, type LiveSession } from "./session.ts";
+import { applyTheme } from "./theme.ts";
 import { Tiles } from "./tiles.ts";
 
 const POLL_MS = 2000;
@@ -46,6 +47,7 @@ const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity)
       status.textContent = "This session isn't live.";
       join.remove();
     } else {
+      if (current.palette) applyTheme(current.palette);
       if (current.title && current.hostName) {
         heading.show({ title: current.title, hostName: current.hostName, here: current.here });
       }
