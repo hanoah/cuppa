@@ -1,6 +1,6 @@
 import { el, mount } from "./dom.ts";
 import { loadIdentity, signIn } from "./identity.ts";
-import { startSession } from "./session.ts";
+import { startSession, type LiveSession } from "./session.ts";
 import { Tiles } from "./tiles.ts";
 
 export const showHost = (root: HTMLElement): void => {
@@ -48,19 +48,23 @@ const goLiveWith = async (
   stream: MediaStream,
 ): Promise<void> => {
   const link = `${location.origin}/s/${sessionId}`;
-  const tiles = new Tiles(identity.id);
+  let live: LiveSession;
+  const tiles = new Tiles(identity.id, (id) => live.remove(id));
   const status = el("p", { class: "status", "data-testid": "session-status" }, "You're live");
   const shareLink = el("input", { readonly: "", value: link, "data-testid": "share-link" });
   const copy = el("button", { class: "primary", "data-testid": "copy-link" }, "Copy link");
   const end = el("button", { class: "danger", "data-testid": "end-session" }, "End session");
   const controls = el("div", { class: "row" }, shareLink, copy);
+  const camera = el("button", { class: "toggle", "data-testid": "host-camera-toggle", "aria-pressed": "true" }, "Camera on");
+  const mic = el("button", { class: "toggle", "data-testid": "host-mic-toggle", "aria-pressed": "true" }, "Mic on");
+  const media = el("div", { class: "row" }, camera, mic);
 
   copy.addEventListener("click", async () => {
     await navigator.clipboard.writeText(link).catch(() => shareLink.select());
     copy.textContent = "Copied";
   });
 
-  const live = await startSession({
+  live = await startSession({
     sessionId,
     identity,
     role: "host",
@@ -71,6 +75,7 @@ const goLiveWith = async (
       status.textContent = "Session ended";
       status.dataset.state = "ended";
       controls.remove();
+      media.remove();
       end.remove();
     },
     onError: (message) => {
@@ -79,10 +84,22 @@ const goLiveWith = async (
   });
   end.addEventListener("click", () => live.end());
 
+  const flip = (button: HTMLElement, kind: MediaStreamTrack["kind"], label: string, announce: (on: boolean) => void) =>
+    button.addEventListener("click", () => {
+      const on = button.getAttribute("aria-pressed") !== "true";
+      for (const track of stream.getTracks()) if (track.kind === kind) track.enabled = on;
+      button.setAttribute("aria-pressed", String(on));
+      button.textContent = `${label} ${on ? "on" : "off"}`;
+      announce(on);
+    });
+  flip(camera, "video", "Camera", (on) => live.announceCamera(on));
+  flip(mic, "audio", "Mic", (on) => live.announceMuted(!on));
+
   mount(
     root,
     el("header", { class: "top" }, el("h1", {}, "Cuppa"), status, end),
     controls,
+    media,
     tiles.root,
   );
 };

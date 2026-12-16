@@ -69,11 +69,22 @@ const showOver = (root: HTMLElement): void =>
     el("section", { class: "panel" }, el("p", { "data-testid": "session-over" }, "Session over")),
   );
 
+const showRemoved = (root: HTMLElement): void =>
+  mount(
+    root,
+    el("h1", {}, "Cuppa"),
+    el(
+      "section",
+      { class: "panel" },
+      el("p", { "data-testid": "session-removed" }, "You were removed from this session"),
+    ),
+  );
+
 const enterSession = async (root: HTMLElement, sessionId: string, identity: StubIdentity): Promise<void> => {
   const tiles = new Tiles(identity.id);
   const status = el("p", { class: "status", "data-testid": "session-status" }, "Joined");
   const help = el("p", { class: "error", "data-testid": "camera-help" });
-  const camera = el("button", { class: "primary", "data-testid": "camera-toggle" }, "Turn camera on");
+  const camera = el("button", { class: "primary toggle", "data-testid": "camera-toggle" }, "Turn camera on");
   let local: MediaStream | null = null;
   let live: LiveSession;
 
@@ -111,6 +122,10 @@ const enterSession = async (root: HTMLElement, sessionId: string, identity: Stub
       onEnded: () => {
         stopLocal();
         showOver(root);
+      },
+      onRemoved: () => {
+        stopLocal();
+        showRemoved(root);
       },
       onError: (message) => {
         status.textContent = message;

@@ -1,6 +1,8 @@
 import type { Participant, ParticipantId } from "../shared/protocol.ts";
 import { el } from "./dom.ts";
 
+const CONFIRM_MS = 3000;
+
 type Tile = { root: HTMLElement; video: HTMLVideoElement };
 
 export class Tiles {
@@ -10,7 +12,10 @@ export class Tiles {
   private readonly tiles = new Map<ParticipantId, Tile>();
   private readonly streams = new Map<ParticipantId, MediaStream>();
 
-  constructor(private readonly selfId: ParticipantId) {}
+  constructor(
+    private readonly selfId: ParticipantId,
+    private readonly onRemove?: (id: ParticipantId) => void,
+  ) {}
 
   update(participants: Participant[]): void {
     const present = new Set(participants.map((p) => p.id));
@@ -36,6 +41,9 @@ export class Tiles {
       const video = el("video", { autoplay: "", playsinline: "" });
       video.muted = participant.id === this.selfId;
       const root = el("div", { class: "tile" }, video, el("span", { class: "label" }));
+      if (this.onRemove && participant.role === "joiner" && participant.id !== this.selfId) {
+        root.append(this.removeButton(participant.id));
+      }
       (participant.role === "host" ? this.stage : this.people).append(root);
       tile = { root, video };
       this.tiles.set(participant.id, tile);
@@ -44,10 +52,30 @@ export class Tiles {
     tile.root.dataset.tile = participant.name;
     tile.root.dataset.role = participant.role;
     tile.root.dataset.camera = String(participant.camera);
+    tile.root.dataset.muted = String(participant.muted);
     tile.root.dataset.initial = participant.name.charAt(0).toUpperCase();
     if (participant.id === this.selfId) tile.root.dataset.self = "true";
     tile.root.querySelector(".label")!.textContent =
       participant.id === this.selfId ? `${participant.name} (you)` : participant.name;
+  }
+
+  private removeButton(id: ParticipantId): HTMLButtonElement {
+    const button = el("button", { class: "remove", "data-testid": "remove-joiner" }, "Remove");
+    let reset: ReturnType<typeof setTimeout> | undefined;
+    button.addEventListener("click", () => {
+      if (button.dataset.armed) {
+        clearTimeout(reset);
+        this.onRemove?.(id);
+        return;
+      }
+      button.dataset.armed = "true";
+      button.textContent = "Tap again to remove";
+      reset = setTimeout(() => {
+        delete button.dataset.armed;
+        button.textContent = "Remove";
+      }, CONFIRM_MS);
+    });
+    return button;
   }
 
   private attach(id: ParticipantId, tile: Tile): void {
