@@ -9,12 +9,13 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:8787. Enter a name and press **Go live**, then allow the camera and microphone. Copy the link and open it in a second tab or window, enter another name and press **Join**. The joiner sees and hears the host and can turn their own camera on and off (video only, never a microphone). **End session** ends it for everyone.
+Open http://localhost:8787/host. Enter a name and press **Go live**, then allow the camera and microphone. Copy the link and open it in a second tab or window, enter another name and press **Join**. The joiner sees and hears the host and can turn their own camera on and off (video only, never a microphone). **End session** ends it for everyone.
 
 Other commands:
 
 - `npm test` runs the unit tests for the room state machine and message parsing.
 - `npm run happy-path` drives the whole flow in Chromium (a desktop host and a phone-sized joiner, with fake camera and microphone), prints each assertion and saves screenshots to `artifacts/`. It starts `wrangler dev` if nothing is listening on port 8787.
+- `npm run landing` checks the landing page at `/` on desktop and phone sizes.
 - `npm run schedule` drives a scheduled session the same way: the host schedules it, an early joiner waits, a stranger without the host key is refused, and the host goes live.
 - `npm run typecheck` checks the Worker and the client.
 

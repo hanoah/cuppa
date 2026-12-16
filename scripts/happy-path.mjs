@@ -162,7 +162,7 @@ try {
   const unnamedStatus = await (await fetch(`${BASE}/api/session/${unnamed}`)).json();
   check(`a refused go-live leaves the session not live (${unnamedStatus.phase})`, unnamedStatus.phase === "waiting");
 
-  await host.goto(BASE);
+  await host.goto(`${BASE}/host`);
   await host.getByTestId("go-live").click();
   check(
     "the go-live form asks for a session name first",

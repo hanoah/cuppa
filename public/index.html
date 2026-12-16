@@ -4,10 +4,94 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Cuppa</title>
+    <meta name="description" content="A body-doubling room with your name on it. Go live, share the link, and your people join on camera from their phone browser." />
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/landing.css" />
   </head>
-  <body>
-    <main id="app"></main>
-    <script type="module" src="/app.js"></script>
+  <body class="landing">
+    <header class="bar">
+      <p class="mark">Cuppa</p>
+      <a class="link" href="https://github.com/hanoah/cuppa">Open source</a>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="copy">
+          <h1>A body-doubling room with your name on it.</h1>
+          <p class="lede" data-testid="pitch">Go live, share the link, and up to about 6 of your people join you on camera to get things done. It opens in their phone browser. No app.</p>
+          <div class="actions-row">
+            <a class="button primary" href="#free-session" data-testid="cta" data-offer>Run a free session with me</a>
+            <a class="button" href="/host" data-testid="try-now">Try it now</a>
+          </div>
+        </div>
+        <div class="paint">
+          <p class="tag" id="paint-label">Make it yours. Tap a colour.</p>
+          <div class="paints" id="paints" role="group" aria-labelledby="paint-label"></div>
+          <p class="note" id="paint-name" role="status">Four ready-made palettes, or any two colours that read well together.</p>
+        </div>
+        <img class="room" id="room" data-testid="room" src="/landing/room-poster.webp" width="750" height="1480" alt="A live Cuppa room on a phone. The host, Maya, is on camera at the top under the session name, Sunday deep work, with five people working alongside." />
+      </section>
+
+      <section class="band">
+        <div class="inner">
+          <h2>How it works</h2>
+          <ol class="steps">
+            <li>
+              <div class="frame"><img src="/landing/step-name.webp" width="720" height="720" loading="lazy" alt="The go-live form with a session name, the host's name and a choice of colours." /></div>
+              <h3>Name it, colour it</h3>
+              <p>Call it what your people already call it. "Sunday sprint" works.</p>
+            </li>
+            <li>
+              <div class="frame unfurl">
+                <div class="bubble">
+                  <img src="/landing/step-share.webp" width="1200" height="630" loading="lazy" alt="The link card: Sunday deep work, body double with Maya, live now." />
+                  <p>Body double with Maya · live now</p>
+                </div>
+              </div>
+              <h3>Share the link</h3>
+              <p>Go live now, or schedule it and share the link days ahead. Where links show a preview, yours is a card with your session on it.</p>
+            </li>
+            <li>
+              <div class="frame"><img src="/landing/step-join.webp" width="720" height="720" loading="lazy" alt="What a follower sees on their phone: the session name, Live now, and a Join button." /></div>
+              <h3>Your people join</h3>
+              <p>They tap the link, type a name and press Join. Camera on or off is up to them. Nobody hears them.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="offer" id="free-session" data-offer>
+        <div class="inner">
+          <div>
+            <h2>Run a free session with me</h2>
+            <p class="lede">One hour, about 6 of your people, at a time you pick. It costs you nothing.</p>
+            <ul class="ticks">
+              <li>I set the room up in your colours.</li>
+              <li>We do a 10-minute test call first.</li>
+              <li>I stay on hand for the whole hour.</li>
+              <li>Afterwards, I ask for 15 minutes to hear how it went.</li>
+            </ul>
+          </div>
+          <div class="panel enquiry" id="enquiry"></div>
+        </div>
+      </section>
+
+      <section class="early">
+        <div class="inner">
+          <h2>It's early. Here's what that means.</h2>
+          <dl>
+            <div><dt>Small rooms</dt><dd>About 6 people at a time. Good for your regulars, not for a crowd.</dd></div>
+            <div><dt>No accounts yet</dt><dd>Nobody signs up, you included. There's no chat, and nobody gets a reminder.</dd></div>
+            <div><dt>You're in charge</dt><dd>You can remove someone from the room, and turn your own camera and mic off.</dd></div>
+            <div><dt>Open source</dt><dd>The code is public. Read it, change it or run your own.</dd></div>
+          </dl>
+          <div class="actions-row">
+            <a class="button primary" href="/host">Try it now</a>
+            <a class="button" href="https://github.com/hanoah/cuppa">See the code</a>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/landing.js"></script>
   </body>
 </html>

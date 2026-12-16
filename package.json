@@ -3,10 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild client/main.ts --bundle --format=esm --target=es2022 --outfile=public/app.js",
+    "build": "esbuild app=client/main.ts landing=client/landing.ts --bundle --format=esm --target=es2022 --outdir=public",
     "dev": "npm run build && wrangler dev",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.client.json",
+    "landing": "npm run build && node scripts/landing.mjs",
+    "landing-shots": "npm run build && node scripts/landing-shots.mjs",
     "layout": "npm run build && node scripts/layout.mjs",
     "happy-path": "npm run build && node scripts/happy-path.mjs",
     "schedule": "npm run build && node scripts/schedule.mjs",

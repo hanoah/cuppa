@@ -44,6 +44,16 @@ Text is ink on bg, panel or second, panel on an ink label, or on-accent on accen
 - A member tile's Remove button (host only) shows on hover, on keyboard focus, or after a tap on the tile on touch screens.
 - Inputs and buttons are at least 44px tall. `npm run layout` checks the live host and joiner views with 100 members at 1280, 375 and 320px, plus every other screen at 375 and 320px.
 
+## Landing page
+
+`/` is the landing page: `public/index.html`, `public/landing.css` and `client/landing.ts`. The go-live form is at `/host`. `public/host.html` is the app shell for `/host` and for session links.
+
+- Tapping a colour repaints the page with `applyTheme()` and swaps the phone for a real room in that palette. Every section uses the palette properties, so a new section must too.
+- The images in `public/landing/` are captures of the real app. After a change to the go-live form, the lobby, the live room or the presets, run `npm run landing-shots`. The camera feeds in them are Unsplash photos of desks, with no faces. Never use a real creator's name or picture.
+- Many phones don't have Arial Black, so the landing page falls back to a bundled Archivo Black.
+- "Run a free session with me" asks one question at a time, then opens WhatsApp with the answers filled in. The number comes from the `WHATSAPP_NUMBER` secret: digits only, with the country code. Without it, the Worker removes the offer from the page.
+- `npm run landing` checks the page at 1280, 375 and 320px.
+
 ## Scheduled sessions
 
 The go-live form switches between Go live now and Schedule for later. Scheduling asks for a start up to 60 days ahead, then shows the session name, the start time, the share link and a private host link that carries the host key in its `#host=` fragment. The server keeps only the key's SHA-256 hash, and only a hello with the key can take the session live. The host's browser keeps the key in `localStorage`, under `cuppa.hostKey.<id>`. Opening the host link moves the key there and removes it from the address bar.
@@ -52,6 +62,6 @@ A joiner who opens the link early sees the name, the host, the start in their ow
 
 ## Link preview
 
-A session link unfurls as a 1200x630 card in the session's palette: the CUPPA mark top left, a LIVE NOW badge top right (for a scheduled session, the start in the host's time zone, such as STARTS SAT 19 DEC · 3 PM EST), the session name as the headline and "Body double with <host>" under it. The Worker serves `/` and `/s/<id>` itself, adds Open Graph tags to `index.html` with HTMLRewriter, and renders the card at `/api/session/<id>/card.png` with satori and resvg. The fonts are Archivo Black and IBM Plex Mono Bold, bundled from `@fontsource`. The headline shrinks with the name's length so 60 characters fit in four lines.
+A session link unfurls as a 1200x630 card in the session's palette: the CUPPA mark top left, a LIVE NOW badge top right (for a scheduled session, the start in the host's time zone, such as STARTS SAT 19 DEC · 3 PM EST), the session name as the headline and "Body double with <host>" under it. The Worker serves `/`, `/host` and `/s/<id>` itself, adds Open Graph tags with HTMLRewriter, and renders the card at `/api/session/<id>/card.png` with satori and resvg. The fonts are Archivo Black and IBM Plex Mono Bold, bundled from `@fontsource`. The headline shrinks with the name's length so 60 characters fit in four lines.
 
 The home page, an ended session and an unknown session use the static brand card, `public/card.png`. A card that fails to render falls back to it too. After changing the brand card, regenerate it with `npm run preview -- --write-brand-card`. `npm run preview` fails while the committed file differs from what the renderer draws.
