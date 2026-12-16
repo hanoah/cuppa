@@ -10,5 +10,12 @@
   },
   "rules": [{ "type": "Data", "globs": ["**/*.woff"], "fallthrough": true }],
   "durable_objects": { "bindings": [{ "name": "SESSION", "class_name": "Session" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Session"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Session"] }],
+  "d1_databases": [
+    {
+      "binding": "SESSIONS_DB",
+      "database_name": "cuppa-sessions",
+      "database_id": "71f1a16a-3a24-4b5e-b761-e10ee683732f"
+    }
+  ]
 }

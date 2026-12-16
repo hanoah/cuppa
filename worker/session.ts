@@ -9,6 +9,17 @@ import {
   type SessionTitle,
 } from "../shared/protocol.ts";
 import { initialRoom, isRemoved, restoredRoom, toRoster, transition, type Room, type RoomEvent } from "../shared/room.ts";
+import {
+  observe,
+  parsePlace,
+  PLACE_HEADER,
+  SESSION_ID_HEADER,
+  startTally,
+  toRecord,
+  type EndReason,
+  type Place,
+  type Tally,
+} from "../shared/tally.ts";
 
 const POLICY_VIOLATION = 1008;
 
@@ -16,11 +27,15 @@ export class Session extends DurableObject {
   private room: Room = initialRoom;
   private readonly sockets = new Map<ParticipantId, WebSocket>();
   private readonly identities = new WeakMap<WebSocket, ParticipantId>();
+  private readonly places = new WeakMap<WebSocket, Place>();
+  private tally: Tally | null = null;
+  private sessionId = "";
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
-    // Only `ended`, the name and the removed ids are persisted: a live room needs open sockets, which keep the object in memory.
+    // Only `ended`, the name, the removed ids and the tally are persisted: a live room needs open sockets, which keep the object in memory.
     void ctx.blockConcurrencyWhile(async () => {
+      this.tally = (await ctx.storage.get<Tally>("tally")) ?? null;
       if (await ctx.storage.get("ended")) this.room = { phase: "ended" };
       else
         this.room = restoredRoom({
@@ -34,6 +49,8 @@ export class Session extends DurableObject {
     if (request.headers.get("Upgrade") === "websocket") {
       const pair = new WebSocketPair();
       const [client, server] = [pair[0], pair[1]];
+      this.places.set(server, parsePlace(request.headers.get(PLACE_HEADER)));
+      this.sessionId = request.headers.get(SESSION_ID_HEADER) ?? "";
       this.accept(server);
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -113,15 +130,18 @@ export class Session extends DurableObject {
       this.identities.delete(previous);
       previous.close(POLICY_VIOLATION, "replaced by a newer connection");
     }
-    this.room = result.value;
-    if (wasWaiting && this.room.phase === "live") void this.ctx.storage.put("title", this.room.title);
+    if (wasWaiting && result.value.phase === "live") {
+      void this.ctx.storage.put("title", result.value.title);
+      this.tally ??= startTally(this.sessionId, result.value, new Date().toISOString(), this.places.get(socket) ?? parsePlace(null));
+    }
+    this.update(result.value);
     this.broadcastRoster();
   }
 
   private apply(socket: WebSocket, event: RoomEvent): void {
     const result = transition(this.room, event);
     if (!result.ok) return send(socket, { type: "error", message: result.error });
-    this.room = result.value;
+    this.update(result.value);
     if (this.room.phase === "ended") return this.finish();
     this.broadcastRoster();
   }
@@ -129,7 +149,7 @@ export class Session extends DurableObject {
   private onRemove(socket: WebSocket, by: ParticipantId, id: ParticipantId): void {
     const result = transition(this.room, { type: "remove", by, id });
     if (!result.ok) return send(socket, { type: "error", message: result.error });
-    this.room = result.value;
+    this.update(result.value);
     if (this.room.phase === "live") void this.ctx.storage.put("removed", [...this.room.removed]);
     const target = this.sockets.get(id);
     if (target) {
@@ -153,11 +173,36 @@ export class Session extends DurableObject {
     this.sockets.delete(id);
     const result = transition(this.room, { type: "leave", id });
     if (!result.ok) return;
-    this.room = result.value;
+    this.update(result.value);
     this.broadcastRoster();
+    if (this.sockets.size === 0) this.record("abandoned");
+  }
+
+  private update(room: Room): void {
+    this.room = room;
+    if (room.phase !== "live" || !this.tally) return;
+    const next = observe(this.tally, room);
+    if (next === this.tally) return;
+    this.tally = next;
+    void this.ctx.storage.put("tally", next);
+  }
+
+  /** Writes the session's row; a host who comes back after an abandon overwrites it. Never awaited, so it cannot hold up the room. */
+  private record(reason: EndReason): void {
+    if (!this.tally) return;
+    const row = toRecord(this.tally, new Date().toISOString(), reason);
+    const columns = Object.keys(row);
+    const write = this.env.SESSIONS_DB.prepare(
+      `INSERT OR REPLACE INTO sessions (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+    )
+      .bind(...Object.values(row))
+      .run()
+      .catch((error: unknown) => console.error(`session ${row.session_id} not recorded: ${String(error)}`));
+    this.ctx.waitUntil(write);
   }
 
   private finish(): void {
+    this.record("ended");
     void this.ctx.storage.put("ended", true);
     for (const socket of this.sockets.values()) {
       send(socket, { type: "ended" });

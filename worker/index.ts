@@ -1,4 +1,5 @@
 import { parseIceServers, STUN_ONLY, type IceServer } from "../shared/ice.ts";
+import { PLACE_HEADER, placeOf, SESSION_ID_HEADER } from "../shared/tally.ts";
 import { BRAND_CARD_PATH, headTags, previewOf, previewTitle, type Preview } from "../shared/preview.ts";
 import type { SessionStatus } from "../shared/protocol.ts";
 import { renderCard } from "./card.ts";
@@ -82,6 +83,9 @@ export default {
     if (cardMatch) return card(request, env, ctx, cardMatch[1]!);
     const match = ROUTE.exec(pathname);
     if (!match) return new Response("not found", { status: 404 });
-    return session(env, match[1]!).fetch(request);
+    const forwarded = new Request(request);
+    forwarded.headers.set(SESSION_ID_HEADER, match[1]!);
+    forwarded.headers.set(PLACE_HEADER, JSON.stringify(placeOf(request.cf)));
+    return session(env, match[1]!).fetch(forwarded);
   },
 };
