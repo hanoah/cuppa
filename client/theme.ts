@@ -31,10 +31,12 @@ const chips = (palette: Palette): HTMLElement => {
   return el("span", { class: "chips" }, chip(theme.bg), chip(theme.accent), chip(theme.panel), chip(theme.ink));
 };
 
-/** Swatches for each preset plus a custom pair. Calls `onChange` with the chosen palette, or null while it is unreadable. */
-export const palettePicker = (onChange: (palette: Palette | null) => void): HTMLElement => {
-  const bg = el("input", { type: "color", "data-testid": "custom-bg", value: CUSTOM_START.bg.toLowerCase() });
-  const accent = el("input", { type: "color", "data-testid": "custom-accent", value: CUSTOM_START.accent.toLowerCase() });
+/** Swatches for each preset plus a custom pair, starting on `initial`. Calls `onChange` with the chosen palette, or null while it is unreadable. */
+export const palettePicker = (onChange: (palette: Palette | null) => void, initial?: Palette): HTMLElement => {
+  const preset = initial && PRESETS.findIndex((p) => p.palette.bg === initial.bg && p.palette.accent === initial.accent);
+  const start = initial && preset === -1 ? initial : CUSTOM_START;
+  const bg = el("input", { type: "color", "data-testid": "custom-bg", value: start.bg.toLowerCase() });
+  const accent = el("input", { type: "color", "data-testid": "custom-accent", value: start.accent.toLowerCase() });
   const custom = el("div", { class: "custom" }, el("label", {}, "Background", bg), el("label", {}, "Accent", accent));
   const warning = el("p", { class: "error", role: "status", "data-testid": "palette-warning" });
   const customPalette = (): Palette => ({
@@ -80,7 +82,7 @@ export const palettePicker = (onChange: (palette: Palette | null) => void): HTML
     });
   }
 
-  buttons[0]!.click();
+  (preset === undefined ? buttons[0]! : (buttons[preset] ?? customButton)).click();
   return el(
     "div",
     { class: "palette", role: "group", "aria-labelledby": "palette-label" },

@@ -8,8 +8,8 @@ import {
   type SessionStatus,
   type SessionTitle,
 } from "../shared/protocol.ts";
-import { initialRoom, isRemoved, restoredRoom, toRoster, transition, type Room, type RoomEvent } from "../shared/room.ts";
-import { hashHostKey, isMissed, mintHostKey, parseScheduleRequest, type Schedule } from "../shared/schedule.ts";
+import { initialRoom, isRemoved, restoredRoom, toRoster, transition, WRONG_HOST_KEY, type Room, type RoomEvent } from "../shared/room.ts";
+import { hashHostKey, isMissed, mintHostKey, parseScheduleEdit, parseScheduleRequest, type Schedule } from "../shared/schedule.ts";
 import {
   observe,
   parsePlace,
@@ -34,7 +34,7 @@ export class Session extends DurableObject {
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
-    // Only `ended`, the name, the schedule, the removed ids and the tally are persisted: a live room needs open sockets, which keep the object in memory.
+    // Only `ended`, `cancelled`, the name, the schedule, the removed ids and the tally are persisted: a live room needs open sockets, which keep the object in memory.
     void ctx.blockConcurrencyWhile(async () => {
       this.tally = (await ctx.storage.get<Tally>("tally")) ?? null;
       if (await ctx.storage.get("ended")) this.room = { phase: "ended" };
@@ -43,6 +43,7 @@ export class Session extends DurableObject {
           removed: (await ctx.storage.get<ParticipantId[]>("removed")) ?? [],
           title: (await ctx.storage.get<SessionTitle>("title")) ?? null,
           schedule: (await ctx.storage.get<Schedule>("schedule")) ?? null,
+          cancelled: (await ctx.storage.get<boolean>("cancelled")) ?? false,
         });
     });
   }
@@ -56,7 +57,10 @@ export class Session extends DurableObject {
       this.accept(server);
       return new Response(null, { status: 101, webSocket: client });
     }
-    if (request.method === "POST" && new URL(request.url).pathname.endsWith("/schedule")) return this.schedule(request);
+    if (new URL(request.url).pathname.endsWith("/schedule")) {
+      if (request.method === "POST") return this.schedule(request);
+      if (request.method === "PATCH" || request.method === "DELETE") return this.change(request);
+    }
     return Response.json(this.status());
   }
 
@@ -74,18 +78,43 @@ export class Session extends DurableObject {
     return Response.json({ hostKey });
   }
 
+  /** PATCH edits a scheduled session and DELETE cancels it; both need the host key. */
+  private async change(request: Request): Promise<Response> {
+    const body: unknown = await request.json().catch(() => null);
+    const hostKey = typeof body === "object" && body !== null ? (body as Record<string, unknown>).hostKey : undefined;
+    if (typeof hostKey !== "string" || hostKey.length > 100) return Response.json({ error: WRONG_HOST_KEY }, { status: 403 });
+    let event: RoomEvent = { type: "cancel", hostKeyHash: await hashHostKey(hostKey) };
+    if (request.method === "PATCH") {
+      const parsed = parseScheduleEdit(body, Date.now());
+      if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
+      event = { type: "edit", hostKeyHash: event.hostKeyHash, edit: parsed.value };
+    }
+    // Hashing yields, so the room is read only after it.
+    if (this.status().phase === "missed") return Response.json({ error: "this session didn't happen" }, { status: 409 });
+    const result = transition(this.room, event);
+    if (!result.ok) return Response.json({ error: result.error }, { status: result.error === WRONG_HOST_KEY ? 403 : 409 });
+    this.room = result.value;
+    if (this.room.phase === "cancelled") await this.ctx.storage.put("cancelled", true);
+    else if (this.room.phase === "scheduled") {
+      const { phase, removed, ...schedule } = this.room;
+      await this.ctx.storage.put("schedule", schedule satisfies Schedule);
+    }
+    return Response.json(this.status());
+  }
+
   private status(): SessionStatus {
     const room = this.room;
     const live = room.phase === "live" ? room : null;
     const scheduled = room.phase === "scheduled" ? room : null;
+    const cancelled = room.phase === "cancelled" ? room : null;
     // A tally exists once the session has gone live, so a restored schedule with one is not missed.
     const missed = scheduled !== null && this.tally === null && isMissed(scheduled.startsAt, Date.now());
     return {
       phase: missed ? "missed" : room.phase,
-      title: live?.title ?? scheduled?.title ?? null,
-      hostName: live?.host.name ?? scheduled?.hostName ?? null,
+      title: live?.title ?? scheduled?.title ?? cancelled?.title ?? null,
+      hostName: live?.host.name ?? scheduled?.hostName ?? cancelled?.hostName ?? null,
       here: live ? 1 + live.joiners.size : 0,
-      palette: live?.palette ?? scheduled?.palette ?? null,
+      palette: live?.palette ?? scheduled?.palette ?? cancelled?.palette ?? null,
       startsAt: scheduled?.startsAt ?? null,
       hostTimeZone: scheduled?.hostTimeZone ?? null,
     };

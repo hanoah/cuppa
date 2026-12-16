@@ -52,6 +52,7 @@ describe("link preview tags", () => {
   it.each([
     ["missed", status({ phase: "missed", startsAt: 0 as Instant, hostTimeZone: "UTC" as TimeZone })],
     ["ended", status({ phase: "ended" })],
+    ["cancelled", status({ phase: "cancelled", here: 0 })],
     ["unknown", status({ phase: "waiting", hostName: null, title: null, palette: null })],
     ["unreachable", null],
   ])("falls back to the brand card when the session is %s", (_, value) => {

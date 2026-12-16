@@ -57,6 +57,7 @@ const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity)
       if (startsAt !== null) countdown.textContent = untilStart(startsAt, Date.now());
       if (!isLive) join.remove();
       else if (!join.isConnected) panel.append(join);
+      if (current.phase === "cancelled") return;
     }
     timer = setTimeout(refresh, POLL_MS);
   };
@@ -73,6 +74,7 @@ const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity)
 const lobbyLine = ({ phase, startsAt }: SessionStatus): string => {
   if (phase === "live") return "Live now.";
   if (phase === "missed") return "This session didn't happen.";
+  if (phase === "cancelled") return "This session was cancelled.";
   if (phase === "scheduled" && startsAt !== null) return `Starts ${startLabel(startsAt)}`;
   return "This session isn't live.";
 };

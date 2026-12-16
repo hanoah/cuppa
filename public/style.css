@@ -460,3 +460,15 @@ label[hidden] {
   box-shadow: 3px 3px 0 var(--ink);
   white-space: nowrap;
 }
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.confirm {
+  display: grid;
+  gap: 10px;
+}
+.confirm > p {
+  margin: 0;
+}
