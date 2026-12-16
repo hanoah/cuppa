@@ -154,6 +154,26 @@ const smallScreens = async (browser, width) => {
   await joiner.getByText("This session isn't live.").waitFor({ timeout: TIMEOUT });
   await screen(joiner, width, "lobby not live");
 
+  const scheduledId = `layout-scheduled-${width}-${Date.now()}`;
+  const scheduled = await fetch(`${BASE}/api/session/${scheduledId}/schedule`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      title: LONG_TITLE,
+      hostName: "Hana",
+      palette: { bg: "#8EBBDA", accent: "#00A446" },
+      startsAt: Date.now() + 2 * 86_400_000,
+      timeZone: "America/New_York",
+    }),
+  });
+  const { hostKey } = await scheduled.json();
+  await joiner.goto(`${BASE}/s/${scheduledId}`);
+  await joiner.getByTestId("starts-in").getByText("in 2 days").waitFor({ timeout: TIMEOUT });
+  await screen(joiner, width, "lobby scheduled");
+  await host.goto(`${BASE}/s/${scheduledId}#host=${hostKey}`);
+  await host.getByTestId("pre-live").waitFor({ timeout: TIMEOUT });
+  await screen(host, width, "host pre-live");
+
   await host.goto(BASE);
   await screen(host, width, "host start");
   await host.getByTestId("palette-custom").click();
@@ -162,6 +182,9 @@ const smallScreens = async (browser, width) => {
   await host.getByTestId("custom-accent").fill("#888888");
   await screen(host, width, "host start unreadable");
   await host.getByTestId("palette-poster").click();
+  await host.getByTestId("mode-schedule").click();
+  await screen(host, width, "host start schedule");
+  await host.getByTestId("mode-now").click();
   await host.getByTestId("title-input").fill(LONG_TITLE);
   await host.getByTestId("name-input").fill("Hana");
   await host.getByTestId("go-live").click();

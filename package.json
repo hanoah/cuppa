@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.client.json",
     "layout": "npm run build && node scripts/layout.mjs",
     "happy-path": "npm run build && node scripts/happy-path.mjs",
+    "schedule": "npm run build && node scripts/schedule.mjs",
     "sessions": "node scripts/sessions.mjs",
     "tracker": "node scripts/tracker.mjs",
     "sessions:local": "node scripts/sessions.mjs --local",

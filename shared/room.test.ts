@@ -8,6 +8,7 @@ import {
 } from "./protocol.ts";
 import { initialRoom, isRemoved, restoredRoom, toRoster, transition, type Room, type RoomEvent } from "./room.ts";
 import { parseHex, POSTER, type Palette } from "./palette.ts";
+import type { Instant, Schedule, TimeZone } from "./schedule.ts";
 
 const person = (id: string, role: Participant["role"]): Participant => ({
   id: id as ParticipantId,
@@ -157,7 +158,7 @@ describe("session name", () => {
   });
 
   it("carries the name into a fresh room seeded from storage", () => {
-    const stored = restoredRoom({ removed: [], title: sunday });
+    const stored = restoredRoom({ removed: [], title: sunday, schedule: null });
     const room = run([{ type: "hello", participant: host, title: "Renamed" as SessionTitle, palette: POSTER }], stored);
     expect(toRoster(room).title).toBe("Sunday deep work");
   });
@@ -225,8 +226,74 @@ describe("removing a joiner", () => {
   });
 
   it("carries the block into a fresh room seeded from storage", () => {
-    const room = run([{ type: "hello", participant: host, title: sunday, palette: POSTER }], restoredRoom({ removed: [ana.id], title: null }));
+    const room = run([{ type: "hello", participant: host, title: sunday, palette: POSTER }], restoredRoom({ removed: [ana.id], title: null, schedule: null }));
     expect(transition(room, { type: "hello", participant: ana }).ok).toBe(false);
+  });
+});
+
+describe("scheduled session", () => {
+  const blush: Palette = { bg: parseHex("#F7C6D9")!, accent: parseHex("#E8508A")! };
+  const plan: Schedule = {
+    title: sunday,
+    hostName: "Hana",
+    palette: blush,
+    startsAt: Date.UTC(2026, 11, 19, 20, 0) as Instant,
+    hostTimeZone: "America/New_York" as TimeZone,
+    hostKeyHash: "right-hash",
+  };
+  const scheduled = () => run([{ type: "schedule", schedule: plan }]);
+  const hostHello = (hostKeyHash?: string): RoomEvent => ({
+    type: "hello",
+    participant: host,
+    title: "Renamed" as SessionTitle,
+    palette: POSTER,
+    hostKeyHash,
+  });
+
+  it("schedules a waiting session and keeps everything the host chose", () => {
+    expect(scheduled()).toEqual({ phase: "scheduled", ...plan, removed: new Set() });
+  });
+
+  it("turns joiners away until the host starts it", () => {
+    expect(transition(scheduled(), { type: "hello", participant: ana })).toEqual({
+      ok: false,
+      error: "this session hasn't started",
+    });
+  });
+
+  it("goes live for the host with the right key, keeping the scheduled name and palette", () => {
+    const room = run([hostHello("right-hash"), { type: "hello", participant: ana }], scheduled());
+    const roster = toRoster(room);
+    expect(roster.phase).toBe("live");
+    expect(roster.title).toBe(sunday);
+    expect(roster.palette).toEqual(blush);
+    expect(roster.joiners.map((p) => p.name)).toEqual(["ana"]);
+  });
+
+  it.each([
+    ["a wrong key", "wrong-hash"],
+    ["no key", undefined],
+  ])("will not go live for a host with %s", (_, hash) => {
+    expect(transition(scheduled(), hostHello(hash))).toEqual({ ok: false, error: "only the host can start this session" });
+  });
+
+  it("rejects scheduling a session that is already scheduled, live, named or ended", () => {
+    const ended = run([{ type: "end", by: host.id }], live());
+    const named = restoredRoom({ removed: [], title: sunday, schedule: null });
+    for (const room of [scheduled(), live(), named, ended]) {
+      expect(transition(room, { type: "schedule", schedule: plan }).ok).toBe(false);
+    }
+  });
+
+  it("comes back scheduled from storage, still needing the key", () => {
+    const restored = restoredRoom({ removed: [ana.id], title: null, schedule: plan });
+    expect(restored).toEqual({ phase: "scheduled", ...plan, removed: new Set([ana.id]) });
+    expect(transition(restored, hostHello()).ok).toBe(false);
+    expect(transition(restored, hostHello("right-hash")).ok).toBe(true);
+  });
+
+  it("sends no name or host in the roster before it goes live", () => {
+    expect(toRoster(scheduled())).toEqual({ type: "roster", phase: "scheduled", joiners: [] });
   });
 });
 

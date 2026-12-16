@@ -7,7 +7,10 @@ import { connectSession, type SessionSocket } from "./socket.ts";
 import { applyTheme } from "./theme.ts";
 import type { Tiles } from "./tiles.ts";
 
-export type SessionOptions = ({ role: "joiner" } | { role: "host"; title: SessionTitle; palette: Palette }) & {
+export type SessionOptions = (
+  | { role: "joiner" }
+  | { role: "host"; title: SessionTitle; palette: Palette; hostKey: string | null }
+) & {
   sessionId: string;
   identity: StubIdentity;
   localStream: MediaStream | null;
@@ -92,7 +95,15 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
   const { id, name } = identity;
   socket.send(
     options.role === "host"
-      ? { type: "hello", id, name, role: "host", title: options.title, palette: options.palette }
+      ? {
+          type: "hello",
+          id,
+          name,
+          role: "host",
+          title: options.title,
+          palette: options.palette,
+          ...(options.hostKey ? { hostKey: options.hostKey } : {}),
+        }
       : { type: "hello", id, name, role: "joiner" },
   );
 

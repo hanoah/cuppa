@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { BASE, startServer } from "./server.mjs";
+import { startLabel } from "../shared/schedule.ts";
 
 const SHOTS = new URL("../artifacts/", import.meta.url).pathname;
 const BRAND_CARD = new URL("../public/card.png", import.meta.url).pathname;
@@ -26,6 +27,18 @@ const goLive = (sessionId, title, palette, name = "Hana") =>
       else reject(new Error(`could not go live: ${event.data}`));
     });
   });
+
+/** Schedules a session three days out, on the hour plus `minutes`. */
+const schedule = async (sessionId, title, palette, timeZone, minutes) => {
+  const startsAt = Math.ceil(Date.now() / 3_600_000) * 3_600_000 + 3 * 86_400_000 + minutes * 60_000;
+  const response = await fetch(`${BASE}/api/session/${sessionId}/schedule`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title, hostName: "Hana", palette, startsAt, timeZone }),
+  });
+  if (!response.ok) throw new Error(`could not schedule: ${await response.text()}`);
+  return startsAt;
+};
 
 const metaTags = (html) =>
   Object.fromEntries(
@@ -97,6 +110,16 @@ try {
   check("the long name is the 60-character maximum", LONG_NAME.length === 60);
 
   for (const card of cards) sockets.push(await goLive(card.id, card.title, card.palette));
+  const scheduledCards = [
+    { file: "card-scheduled", title: "Sunday deep work", palette: { bg: "#F7C6D9", accent: "#E8508A" }, zone: "America/New_York", minutes: 0 },
+    { file: "card-scheduled-long-zone", title: LONG_NAME, palette: { bg: "#1E2A3A", accent: "#F2C14E" }, zone: "Australia/Adelaide", minutes: 0 },
+  ].map((card) => ({ ...card, id: `preview-${card.file}-${run}` }));
+  for (const card of scheduledCards) card.startsAt = await schedule(card.id, card.title, card.palette, card.zone, card.minutes);
+  cards.push(...scheduledCards);
+  const scheduledMeta = metaTags(await (await fetch(`${BASE}/s/${scheduledCards[0].id}`)).text());
+  const scheduledTitle = `Body double with Hana · ${startLabel(scheduledCards[0].startsAt, "America/New_York", { zone: true })}`;
+  check(`a scheduled og:title gives the start in the host's zone (got "${scheduledMeta["og:title"]}")`, scheduledMeta["og:title"] === scheduledTitle);
+  check("a scheduled og:image is its own card", scheduledMeta["og:image"] === `${BASE}/api/session/${scheduledCards[0].id}/card.png`);
 
   const blush = cards[0];
   const html = await (await fetch(`${BASE}/s/${blush.id}`)).text();
@@ -145,9 +168,13 @@ try {
   await writeFile(`${SHOTS}card-brand.png`, renderedBrand.bytes);
 
   const domain = "cuppa.cuppa-dev.workers.dev";
-  const shown = [blush, cards[2], cards[3]];
+  const shown = [blush, cards[2], cards[3], scheduledCards[0]];
   const bubbles = shown.map((card) =>
-    bubble(`data:image/png;base64,${card.bytes.toString("base64")}`, "Body double with Hana · live now", domain),
+    bubble(
+      `data:image/png;base64,${card.bytes.toString("base64")}`,
+      card === scheduledCards[0] ? scheduledTitle : "Body double with Hana · live now",
+      domain,
+    ),
   );
   bubbles.push(
     bubble(`data:image/png;base64,${renderedBrand.bytes.toString("base64")}`, "Cuppa · Live body doubling", domain),

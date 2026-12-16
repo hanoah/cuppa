@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PRESETS } from "./palette.ts";
 import type { SessionStatus, SessionTitle } from "./protocol.ts";
+import type { Instant, TimeZone } from "./schedule.ts";
 import { headTags, previewOf } from "./preview.ts";
 
 const ORIGIN = "https://cuppa.example";
@@ -12,6 +13,8 @@ const status = (overrides: Partial<SessionStatus>): SessionStatus => ({
   hostName: "Hana",
   here: 1,
   palette: blush,
+  startsAt: null,
+  hostTimeZone: null,
   ...overrides,
 });
 
@@ -34,7 +37,20 @@ describe("link preview tags", () => {
     expect(meta["og:title"]).toBe("Body double with Hana · starts soon");
   });
 
+  it("gives the start in the host's time zone when scheduled", () => {
+    const scheduled = status({
+      phase: "scheduled",
+      here: 0,
+      startsAt: Date.UTC(2026, 11, 19, 20, 0) as Instant,
+      hostTimeZone: "America/New_York" as TimeZone,
+    });
+    const meta = tags(headTags(previewOf("abc", scheduled), ORIGIN));
+    expect(meta["og:title"]).toBe("Body double with Hana · Sat 19 Dec, 3:00 pm EST");
+    expect(meta["og:description"]).toBe("Sunday deep work · Cuppa, live body doubling");
+  });
+
   it.each([
+    ["missed", status({ phase: "missed", startsAt: 0 as Instant, hostTimeZone: "UTC" as TimeZone })],
     ["ended", status({ phase: "ended" })],
     ["unknown", status({ phase: "waiting", hostName: null, title: null, palette: null })],
     ["unreachable", null],

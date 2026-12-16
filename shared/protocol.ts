@@ -1,4 +1,5 @@
 import { parsePalette, type Palette } from "./palette.ts";
+import type { Instant, TimeZone } from "./schedule.ts";
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -16,7 +17,7 @@ export type Participant = {
   connectionId: ConnectionId;
 };
 
-export type Phase = "waiting" | "live" | "ended";
+export type Phase = "waiting" | "scheduled" | "live" | "ended";
 
 /** Sign-in stub: a self-chosen name and a random id kept in browser storage. No authentication. */
 export type StubIdentity = { id: ParticipantId; name: string };
@@ -32,7 +33,7 @@ export type SignalData =
 
 export type ClientMessage =
   | { type: "hello"; id: ParticipantId; name: string; role: "joiner" }
-  | { type: "hello"; id: ParticipantId; name: string; role: "host"; title: SessionTitle; palette: Palette }
+  | { type: "hello"; id: ParticipantId; name: string; role: "host"; title: SessionTitle; palette: Palette; hostKey?: string }
   | { type: "camera"; on: boolean }
   | { type: "mute"; muted: boolean }
   | { type: "signal"; to: ParticipantId; data: SignalData }
@@ -46,12 +47,22 @@ export type ServerMessage =
   | { type: "removed" }
   | { type: "error"; message: string };
 
-export type SessionStatus = { phase: Phase; title: SessionTitle | null; hostName: string | null; here: number; palette: Palette | null };
+/** `missed` is a scheduled session more than a day past its start that never went live. */
+export type SessionStatus = {
+  phase: Phase | "missed";
+  title: SessionTitle | null;
+  hostName: string | null;
+  here: number;
+  palette: Palette | null;
+  startsAt: Instant | null;
+  hostTimeZone: TimeZone | null;
+};
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_NAME = 40;
 const MAX_TITLE = 60;
 const MAX_SDP = 100_000;
+const HOST_KEY_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
 
 export const parseParticipantId = (value: unknown): ParticipantId | null =>
   typeof value === "string" && ID_PATTERN.test(value) ? (value as ParticipantId) : null;
@@ -112,7 +123,10 @@ export const parseClientMessage = (raw: unknown): Result<ClientMessage> => {
       if (!title) return fail("going live needs a session name of 1 to 60 characters");
       const palette = parsePalette(json.palette);
       if (!palette.ok) return palette;
-      return { ok: true, value: { type: "hello", id, name, role: "host", title, palette: palette.value } };
+      const hello = { type: "hello", id, name, role: "host", title, palette: palette.value } as const;
+      if (json.hostKey === undefined) return { ok: true, value: hello };
+      if (typeof json.hostKey !== "string" || !HOST_KEY_PATTERN.test(json.hostKey)) return fail("hello has a malformed host key");
+      return { ok: true, value: { ...hello, hostKey: json.hostKey } };
     }
     case "camera":
       return typeof json.on === "boolean"

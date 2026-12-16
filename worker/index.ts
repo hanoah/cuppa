@@ -14,7 +14,7 @@ type Env = {
   TURN_KEY_API_TOKEN?: string;
 };
 
-const ROUTE = /^\/api\/session\/([A-Za-z0-9_-]{1,64})(\/ws)?$/;
+const ROUTE = /^\/api\/session\/([A-Za-z0-9_-]{1,64})(\/ws|\/schedule)?$/;
 const CARD_ROUTE = /^\/api\/session\/([A-Za-z0-9_-]{1,64})\/card\.png$/;
 const PAGE_ROUTE = /^\/(?:s\/([A-Za-z0-9_-]{1,64}))?$/;
 const CARD_CACHE_SECONDS = 300;

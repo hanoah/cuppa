@@ -7,7 +7,7 @@ import heavyLatinExt from "@fontsource/archivo-black/files/archivo-black-latin-e
 import monoLatin from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-700-normal.woff";
 import monoLatinExt from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-ext-700-normal.woff";
 import { derive, POSTER, type Theme } from "../shared/palette.ts";
-import { CARD_SIZE, type Preview } from "../shared/preview.ts";
+import { CARD_SIZE, cardBadge, type Preview } from "../shared/preview.ts";
 
 type Node = {
   type: string;
@@ -28,9 +28,19 @@ const mono = { fontFamily: MONO, fontWeight: 700, fontSize: 36, textTransform: "
 /** Sized so the 60-character maximum still fits in four lines. */
 const nameSize = (name: string) => (name.length <= 20 ? 104 : name.length <= 36 ? 88 : 72);
 
+/** One line always, so a badge too long for the card spills into the margin, where `npm run preview` catches it. */
 const badge = (theme: Theme, label: string) =>
   node(
-    { ...mono, alignItems: "center", gap: 18, padding: "10px 22px", background: theme.ink, color: theme.panel },
+    {
+      ...mono,
+      fontSize: label.length <= 32 ? mono.fontSize : 30,
+      whiteSpace: "nowrap",
+      alignItems: "center",
+      gap: 18,
+      padding: "10px 22px",
+      background: theme.ink,
+      color: theme.panel,
+    },
     node({ width: 26, height: 26, borderRadius: 13, background: theme.accent }),
     label,
   );
@@ -52,7 +62,7 @@ const sessionCard = (preview: Extract<Preview, { kind: "session" }>): Node => {
       node(
         { justifyContent: "space-between", alignItems: "flex-start" },
         node({ fontFamily: HEAVY, fontSize: 48, letterSpacing: 2 }, "CUPPA"),
-        badge(theme, preview.live ? "Live now" : "Starts soon"),
+        badge(theme, cardBadge(preview.start)),
       ),
       node(
         { flexDirection: "column", gap: 22 },

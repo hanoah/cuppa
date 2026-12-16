@@ -1,8 +1,10 @@
 import type { Palette } from "./palette.ts";
 import type { Participant, ParticipantId, Result, ServerMessage, SessionTitle } from "./protocol.ts";
+import { sameHash, type Schedule } from "./schedule.ts";
 
 export type Room =
   | { phase: "waiting"; title: SessionTitle | null; removed: ReadonlySet<ParticipantId> }
+  | ({ phase: "scheduled"; removed: ReadonlySet<ParticipantId> } & Schedule)
   | {
       phase: "live";
       title: SessionTitle;
@@ -14,7 +16,8 @@ export type Room =
   | { phase: "ended" };
 
 export type RoomEvent =
-  | { type: "hello"; participant: Participant; title?: SessionTitle; palette?: Palette }
+  | { type: "schedule"; schedule: Schedule }
+  | { type: "hello"; participant: Participant; title?: SessionTitle; palette?: Palette; hostKeyHash?: string }
   | { type: "camera"; id: ParticipantId; on: boolean }
   | { type: "mute"; id: ParticipantId; muted: boolean }
   | { type: "leave"; id: ParticipantId }
@@ -24,24 +27,25 @@ export type RoomEvent =
 const ok = (room: Room): Result<Room> => ({ ok: true, value: room });
 const reject = (error: string): Result<Room> => ({ ok: false, error });
 
-/** What a session keeps in storage, so a restarted object still knows its name and who was removed. */
-export type StoredRoom = { removed: Iterable<ParticipantId>; title: SessionTitle | null };
+/** What a session keeps in storage, so a restarted object still knows its name, its schedule and who was removed. */
+export type StoredRoom = { removed: Iterable<ParticipantId>; title: SessionTitle | null; schedule: Schedule | null };
 
-export const restoredRoom = ({ removed, title }: StoredRoom): Room => ({
-  phase: "waiting",
-  title,
-  removed: new Set(removed),
-});
+export const restoredRoom = ({ removed, title, schedule }: StoredRoom): Room =>
+  schedule
+    ? { phase: "scheduled", ...schedule, removed: new Set(removed) }
+    : { phase: "waiting", title, removed: new Set(removed) };
 
-export const initialRoom: Room = restoredRoom({ removed: [], title: null });
+export const initialRoom: Room = restoredRoom({ removed: [], title: null, schedule: null });
 
 export const isRemoved = (room: Room, id: ParticipantId): boolean =>
   room.phase !== "ended" && room.removed.has(id);
 
 export const transition = (room: Room, event: RoomEvent): Result<Room> => {
   switch (event.type) {
+    case "schedule":
+      return schedule(room, event.schedule);
     case "hello":
-      return hello(room, event.participant, event.title, event.palette);
+      return hello(room, event);
     case "camera":
       return camera(room, event.id, event.on);
     case "mute":
@@ -55,8 +59,21 @@ export const transition = (room: Room, event: RoomEvent): Result<Room> => {
   }
 };
 
-const hello = (room: Room, participant: Participant, title?: SessionTitle, palette?: Palette): Result<Room> => {
+// A session that has ever had a name went live before, so it cannot be scheduled again.
+const schedule = (room: Room, plan: Schedule): Result<Room> =>
+  room.phase === "waiting" && room.title === null
+    ? ok({ phase: "scheduled", ...plan, removed: room.removed })
+    : reject("this session is already scheduled or has gone live");
+
+const hello = (room: Room, { participant, title, palette, hostKeyHash }: Extract<RoomEvent, { type: "hello" }>): Result<Room> => {
   if (room.phase === "ended") return reject("this session has ended");
+
+  if (room.phase === "scheduled") {
+    if (participant.role !== "host") return reject("this session hasn't started");
+    if (!hostKeyHash || !sameHash(hostKeyHash, room.hostKeyHash)) return reject("only the host can start this session");
+    const { title, palette, removed } = room;
+    return ok({ phase: "live", title, host: participant, palette, joiners: new Map(), removed });
+  }
 
   if (participant.role === "host") {
     if (room.phase === "waiting") {
