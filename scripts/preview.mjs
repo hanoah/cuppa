@@ -188,3 +188,5 @@ try {
   await browser.close();
   server?.kill();
 }
+
+process.exit(0);
