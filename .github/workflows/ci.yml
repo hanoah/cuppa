@@ -50,3 +50,6 @@ jobs:
           name: artifacts
           path: artifacts/
           if-no-files-found: ignore
+      - run: npm run schedule
+        env:
+          PORT: "8805"
