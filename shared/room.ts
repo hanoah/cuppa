@@ -12,6 +12,7 @@ export type Room =
 export type RoomEvent =
   | { type: "hello"; participant: Participant }
   | { type: "camera"; id: ParticipantId; on: boolean }
+  | { type: "mute"; id: ParticipantId; muted: boolean }
   | { type: "leave"; id: ParticipantId }
   | { type: "end"; by: ParticipantId };
 
@@ -26,6 +27,8 @@ export const transition = (room: Room, event: RoomEvent): Result<Room> => {
       return hello(room, event.participant);
     case "camera":
       return camera(room, event.id, event.on);
+    case "mute":
+      return mute(room, event.id, event.muted);
     case "leave":
       return leave(room, event.id);
     case "end":
@@ -57,6 +60,12 @@ const camera = (room: Room, id: ParticipantId, on: boolean): Result<Room> => {
   const joiner = room.joiners.get(id);
   if (!joiner) return reject("unknown participant");
   return ok({ ...room, joiners: new Map(room.joiners).set(id, { ...joiner, camera: on }) });
+};
+
+const mute = (room: Room, id: ParticipantId, muted: boolean): Result<Room> => {
+  if (room.phase !== "live") return reject("this session is not live");
+  if (room.host.id !== id) return reject("only the host can mute");
+  return ok({ ...room, host: { ...room.host, muted } });
 };
 
 // A host who drops stays in the room so they can reconnect; only `end` closes it.

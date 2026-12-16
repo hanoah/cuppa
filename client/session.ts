@@ -16,6 +16,8 @@ export type SessionOptions = {
 
 export type LiveSession = {
   setCamera: (stream: MediaStream | null) => void;
+  announceCamera: (on: boolean) => void;
+  announceMuted: (muted: boolean) => void;
   end: () => void;
 };
 
@@ -73,6 +75,8 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
       tiles.setStream(identity.id, stream);
       socket.send({ type: "camera", on: stream !== null });
     },
+    announceCamera: (on) => socket.send({ type: "camera", on }),
+    announceMuted: (muted) => socket.send({ type: "mute", muted }),
     end: () => socket.send({ type: "end" }),
   };
 };

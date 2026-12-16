@@ -7,6 +7,7 @@ const person = (id: string, role: Participant["role"]): Participant => ({
   name: id,
   role,
   camera: false,
+  muted: false,
 });
 const host = person("host", "host");
 const ana = person("ana", "joiner");
@@ -35,6 +36,21 @@ describe("room transitions", () => {
       { type: "hello", participant: ben },
     ]);
     expect(toRoster(room).joiners.map((p) => p.name)).toEqual(["ana", "ben"]);
+  });
+
+  it("lets the host mute and unmute without touching joiners", () => {
+    const joined = run([{ type: "hello", participant: ana }], live());
+    const muted = run([{ type: "mute", id: host.id, muted: true }], joined);
+    expect(toRoster(muted).host?.muted).toBe(true);
+    expect(toRoster(muted).joiners.map((p) => p.muted)).toEqual([false]);
+    const back = run([{ type: "mute", id: host.id, muted: false }], muted);
+    expect(toRoster(back).host?.muted).toBe(false);
+  });
+
+  it("rejects a joiner trying to mute, and muting when not live", () => {
+    const joined = run([{ type: "hello", participant: ana }], live());
+    expect(transition(joined, { type: "mute", id: ana.id, muted: true }).ok).toBe(false);
+    expect(transition(initialRoom, { type: "mute", id: host.id, muted: true }).ok).toBe(false);
   });
 
   it("turns a joiner camera on and off without touching others", () => {
@@ -120,6 +136,7 @@ describe("client message parsing", () => {
     ["hello with a bad role", { type: "hello", id: "a", name: "A", role: "admin" }],
     ["hello with a bad id", { type: "hello", id: "a b", name: "A", role: "host" }],
     ["camera without a boolean", { type: "camera", on: "yes" }],
+    ["mute without a boolean", { type: "mute", muted: 1 }],
     ["signal without data", { type: "signal", to: "a" }],
     ["signal with unknown data", { type: "signal", to: "a", data: { kind: "ping" } }],
   ])("rejects %s", (_label, message) => {

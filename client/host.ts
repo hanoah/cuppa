@@ -54,6 +54,9 @@ const goLiveWith = async (
   const copy = el("button", { class: "primary", "data-testid": "copy-link" }, "Copy link");
   const end = el("button", { class: "danger", "data-testid": "end-session" }, "End session");
   const controls = el("div", { class: "row" }, shareLink, copy);
+  const camera = el("button", { class: "toggle", "data-testid": "host-camera-toggle", "aria-pressed": "true" }, "Camera on");
+  const mic = el("button", { class: "toggle", "data-testid": "host-mic-toggle", "aria-pressed": "true" }, "Mic on");
+  const media = el("div", { class: "row" }, camera, mic);
 
   copy.addEventListener("click", async () => {
     await navigator.clipboard.writeText(link).catch(() => shareLink.select());
@@ -71,6 +74,7 @@ const goLiveWith = async (
       status.textContent = "Session ended";
       status.dataset.state = "ended";
       controls.remove();
+      media.remove();
       end.remove();
     },
     onError: (message) => {
@@ -79,10 +83,22 @@ const goLiveWith = async (
   });
   end.addEventListener("click", () => live.end());
 
+  const flip = (button: HTMLElement, kind: MediaStreamTrack["kind"], label: string, announce: (on: boolean) => void) =>
+    button.addEventListener("click", () => {
+      const on = button.getAttribute("aria-pressed") !== "true";
+      for (const track of stream.getTracks()) if (track.kind === kind) track.enabled = on;
+      button.setAttribute("aria-pressed", String(on));
+      button.textContent = `${label} ${on ? "on" : "off"}`;
+      announce(on);
+    });
+  flip(camera, "video", "Camera", (on) => live.announceCamera(on));
+  flip(mic, "audio", "Mic", (on) => live.announceMuted(!on));
+
   mount(
     root,
     el("header", { class: "top" }, el("h1", {}, "Cuppa"), status, end),
     controls,
+    media,
     tiles.root,
   );
 };

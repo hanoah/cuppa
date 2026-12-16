@@ -44,6 +44,7 @@ export class Tiles {
     tile.root.dataset.tile = participant.name;
     tile.root.dataset.role = participant.role;
     tile.root.dataset.camera = String(participant.camera);
+    tile.root.dataset.muted = String(participant.muted);
     tile.root.dataset.initial = participant.name.charAt(0).toUpperCase();
     if (participant.id === this.selfId) tile.root.dataset.self = "true";
     tile.root.querySelector(".label")!.textContent =

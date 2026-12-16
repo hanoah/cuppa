@@ -216,3 +216,22 @@ button:disabled {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+.toggle {
+  min-height: 44px;
+  min-width: 44px;
+}
+.toggle[aria-pressed="false"] {
+  background: var(--ink);
+  color: var(--cream);
+}
+.tile[data-muted="true"]::after {
+  content: "Muted";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 8px;
+  background: var(--ink);
+  color: var(--cream);
+  font: 700 13px/1.2 var(--mono);
+  text-transform: uppercase;
+}
