@@ -4,6 +4,22 @@ import { chromium, devices } from "playwright";
 
 const PORT = process.env.PORT ?? "8787";
 const BASE = process.env.BASE_URL ?? `http://localhost:${PORT}`;
+const RELAY_ONLY = process.env.RELAY_ONLY === "1";
+
+/** Like a phone on mobile data: no direct path, so media must go through the TURN relay. */
+const forceRelay = () => {
+  const Native = window.RTCPeerConnection;
+  window.RTCPeerConnection = class extends Native {
+    constructor(config = {}) {
+      super({ ...config, iceTransportPolicy: "relay" });
+    }
+  };
+};
+const context = async (options) => {
+  const ctx = await browser.newContext(options);
+  if (RELAY_ONLY) await ctx.addInitScript(forceRelay);
+  return ctx;
+};
 const SHOTS = new URL("../artifacts/", import.meta.url).pathname;
 const TIMEOUT = 20_000;
 
@@ -55,8 +71,8 @@ const browser = await chromium.launch({
 
 let failed = false;
 try {
-  const hostContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const joinerContext = await browser.newContext(phone);
+  const hostContext = await context({ viewport: { width: 1280, height: 800 } });
+  const joinerContext = await context(phone);
   await joinerContext.addInitScript(() => {
     window.__sentKinds = [];
     const addTrack = RTCPeerConnection.prototype.addTrack;
@@ -120,7 +136,7 @@ try {
   await host.locator('[data-tile="Ana"][data-camera="false"]').waitFor({ timeout: TIMEOUT });
   check("host sees the joiner's camera go off", true);
 
-  const denied = await browser.newContext(phone);
+  const denied = await context(phone);
   await denied.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = () =>
       Promise.reject(new DOMException("blocked", "NotAllowedError"));

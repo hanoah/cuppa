@@ -1,3 +1,4 @@
+import { parseIceServers, STUN_ONLY, type IceServer } from "../shared/ice.ts";
 import type { Role, ServerMessage, StubIdentity } from "../shared/protocol.ts";
 import { Mesh } from "./mesh.ts";
 import { connectSession, type SessionSocket } from "./socket.ts";
@@ -18,12 +19,18 @@ export type LiveSession = {
   end: () => void;
 };
 
+const loadIceServers = (): Promise<IceServer[]> =>
+  fetch("/api/ice")
+    .then((response) => response.json())
+    .then(parseIceServers, () => null)
+    .then((servers) => servers ?? STUN_ONLY);
+
 export const startSession = async (options: SessionOptions): Promise<LiveSession> => {
   const { sessionId, identity, role, tiles } = options;
   let finished = false;
   let socket: SessionSocket;
 
-  const mesh = new Mesh(identity.id, {
+  const mesh = new Mesh(identity.id, await loadIceServers(), {
     sendSignal: (to, data) => socket.send({ type: "signal", to, data }),
     onRemoteStream: (peer, stream) => tiles.setStream(peer, stream),
   });
