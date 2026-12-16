@@ -130,7 +130,7 @@ export class Session extends DurableObject {
 
   private relay(socket: WebSocket, from: ParticipantId, message: Extract<ClientMessage, { type: "signal" }>): void {
     const target = this.sockets.get(message.to);
-    if (!target) return send(socket, { type: "error", message: "that participant is not here" });
+    if (!target) return;
     send(target, { type: "signal", from, data: message.data });
   }
 
