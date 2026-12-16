@@ -23,7 +23,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - name: Install Chromium
+        run: |
+          for attempt in 1 2 3; do
+            timeout 180 npx playwright install --with-deps chromium && exit 0
+            echo "attempt $attempt failed or stalled, retrying"
+          done
+          exit 1
       - run: npm test
       - run: npm run typecheck
       - run: npm run layout
