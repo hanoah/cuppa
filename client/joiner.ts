@@ -80,11 +80,22 @@ const showRemoved = (root: HTMLElement): void =>
     ),
   );
 
+const showLeft = (root: HTMLElement, sessionId: string, identity: StubIdentity): void => {
+  const rejoin = el("button", { class: "primary", "data-testid": "rejoin" }, "Rejoin");
+  rejoin.addEventListener("click", () => showLobby(root, sessionId, identity));
+  mount(
+    root,
+    el("h1", {}, "Cuppa"),
+    el("section", { class: "panel" }, el("p", { "data-testid": "session-left" }, "You left the session"), rejoin),
+  );
+};
+
 const enterSession = async (root: HTMLElement, sessionId: string, identity: StubIdentity): Promise<void> => {
   const tiles = new Tiles(identity.id);
   const status = el("p", { class: "status", "data-testid": "session-status" }, "Joined");
   const help = el("p", { class: "error", "data-testid": "camera-help" });
-  const camera = el("button", { class: "primary toggle", "data-testid": "camera-toggle" }, "Turn camera on");
+  const camera = el("button", { class: "toggle", "data-testid": "camera-toggle", "aria-pressed": "false" }, "Cam off");
+  const leave = el("button", { "data-testid": "leave" }, "Leave");
   let local: MediaStream | null = null;
   let live: LiveSession;
 
@@ -98,7 +109,8 @@ const enterSession = async (root: HTMLElement, sessionId: string, identity: Stub
     if (local) {
       stopLocal();
       live.setCamera(null);
-      camera.textContent = "Turn camera on";
+      camera.setAttribute("aria-pressed", "false");
+      camera.textContent = "Cam off";
       return;
     }
     try {
@@ -109,7 +121,14 @@ const enterSession = async (root: HTMLElement, sessionId: string, identity: Stub
       return;
     }
     live.setCamera(local);
-    camera.textContent = "Turn camera off";
+    camera.setAttribute("aria-pressed", "true");
+    camera.textContent = "Cam on";
+  });
+
+  leave.addEventListener("click", () => {
+    live.leave();
+    stopLocal();
+    showLeft(root, sessionId, identity);
   });
 
   try {
@@ -136,11 +155,6 @@ const enterSession = async (root: HTMLElement, sessionId: string, identity: Stub
     return;
   }
 
-  mount(
-    root,
-    el("header", { class: "top" }, el("h1", {}, "Cuppa"), status),
-    el("div", { class: "row" }, camera),
-    help,
-    tiles.root,
-  );
+  tiles.strip.append(el("div", { class: "actions" }, el("div", {}, camera, leave)));
+  mount(root, el("header", { class: "top" }, el("h1", {}, "Cuppa"), status), help, tiles.root);
 };

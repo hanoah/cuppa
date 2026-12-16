@@ -18,9 +18,10 @@ body {
   background: var(--blue);
 }
 main {
+  --pad: 24px;
   max-width: 1100px;
   margin: 0 auto;
-  padding: 24px;
+  padding: var(--pad);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -100,7 +101,7 @@ button:disabled {
 }
 @media (max-width: 600px) {
   main {
-    padding: 16px;
+    --pad: 16px;
     gap: 14px;
   }
   h1 {
@@ -144,9 +145,8 @@ button:disabled {
   margin: 0;
 }
 .tiles {
-  --rail: 300px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--rail);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   align-items: start;
   gap: 18px;
   width: 100%;
@@ -156,19 +156,56 @@ button:disabled {
   grid-row: 1;
   position: sticky;
   top: 12px;
+  z-index: 1;
+  display: grid;
+  gap: 12px;
 }
 .people {
   grid-column: 1;
   grid-row: 1;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 12px;
+  justify-items: stretch;
 }
-.stage:empty,
-.people:empty {
+.people:empty,
+.strip:empty {
   display: none;
 }
-.people {
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 16px;
-  justify-items: stretch;
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  background: var(--cream);
+  border: var(--border);
+  box-shadow: 5px 5px 0 var(--ink);
+}
+.strip .tile {
+  flex: 0 0 120px;
+}
+.actions {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.actions > div {
+  display: flex;
+  gap: 8px;
+}
+.actions input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.actions button {
+  flex: 1 0 auto;
+  padding: 8px 12px;
+  box-shadow: 3px 3px 0 var(--ink);
+  white-space: nowrap;
+}
+.actions input + button {
+  flex-grow: 0;
 }
 .tile {
   position: relative;
@@ -177,7 +214,8 @@ button:disabled {
   border: var(--border);
   overflow: hidden;
 }
-.stage .tile {
+.stage > .tile {
+  aspect-ratio: 16 / 10;
   background: var(--green);
   box-shadow: 8px 8px 0 var(--ink);
 }
@@ -215,23 +253,49 @@ button:disabled {
   color: var(--cream);
   font-size: 14px;
   font-weight: 700;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-@media (max-width: 600px) {
+@media (max-width: 700px) {
   .tiles {
-    --rail: 112px;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
   .stage {
-    top: 8px;
+    grid-column: 1;
+    top: 0;
+    gap: 10px;
+    margin: 0 calc(-1 * var(--pad));
+    padding: 8px var(--pad);
+    background: var(--blue);
   }
-  .stage .tile {
-    box-shadow: 4px 4px 0 var(--ink);
+  .stage > .tile {
+    aspect-ratio: 16 / 9;
+    box-shadow: 5px 5px 0 var(--ink);
   }
   .people {
-    grid-template-columns: 1fr;
-    padding: 10px;
+    grid-row: 2;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px;
     box-shadow: 4px 4px 0 var(--ink);
+  }
+  .strip {
+    gap: 10px;
+    padding: 6px;
+    box-shadow: 4px 4px 0 var(--ink);
+  }
+  .strip .tile {
+    flex-basis: 96px;
+  }
+  .actions,
+  .actions > div {
+    gap: 6px;
+  }
+  .actions button {
+    padding: 6px 8px;
+    font-size: 11px;
   }
 }
 .toggle {
@@ -257,10 +321,24 @@ button:disabled {
   position: absolute;
   top: 8px;
   right: 8px;
+  max-width: calc(100% - 16px);
   min-height: 44px;
   padding: 6px 10px;
   background: var(--cream);
   font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+}
+.tile:is(:focus-within, [data-revealed]) .remove,
+.tile .remove[data-armed] {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: hover) {
+  .tile:hover .remove {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 .tile .remove[data-armed] {
   background: var(--ink);

@@ -208,6 +208,12 @@ try {
   await blocked.getByTestId("camera-help").getByText(/Allow/).waitFor({ timeout: TIMEOUT });
   check("a joiner whose browser blocks the camera is told how to allow it", true);
   await shot(blocked, "04-camera-blocked");
+  await host.locator('[data-tile="Ben"]').waitFor({ timeout: TIMEOUT });
+  await blocked.getByTestId("leave").click();
+  await blocked.getByTestId("session-left").waitFor({ timeout: TIMEOUT });
+  check("a joiner who presses Leave sees 'You left the session'", true);
+  await host.locator('[data-tile="Ben"]').waitFor({ state: "detached", timeout: TIMEOUT });
+  check("the host's roster drops a joiner who leaves", true);
   await denied.close();
 
   const anaId = await joiner.evaluate(() => sessionStorage.getItem("cuppa.id"));
@@ -236,6 +242,7 @@ try {
   await cy.getByTestId("camera-toggle").click();
   await playing(host, '[data-tile="Cy"] video');
   const cyTile = host.locator('[data-tile="Cy"]');
+  await cyTile.hover();
   await cyTile.getByTestId("remove-joiner").click();
   check("one tap on Remove only asks for confirmation", (await host.locator('[data-tile="Cy"]').count()) === 1);
   await shot(host, "06-remove-confirm-host");

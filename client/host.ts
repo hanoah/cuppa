@@ -54,10 +54,10 @@ const goLiveWith = async (
   const shareLink = el("input", { readonly: "", value: link, "data-testid": "share-link" });
   const copy = el("button", { class: "primary", "data-testid": "copy-link" }, "Copy link");
   const end = el("button", { class: "danger", "data-testid": "end-session" }, "End session");
-  const controls = el("div", { class: "row" }, shareLink, copy);
-  const camera = el("button", { class: "toggle", "data-testid": "host-camera-toggle", "aria-pressed": "true" }, "Camera on");
+  const camera = el("button", { class: "toggle", "data-testid": "host-camera-toggle", "aria-pressed": "true" }, "Cam on");
   const mic = el("button", { class: "toggle", "data-testid": "host-mic-toggle", "aria-pressed": "true" }, "Mic on");
-  const media = el("div", { class: "row" }, camera, mic);
+  const actions = el("div", { class: "actions" }, el("div", {}, shareLink, copy), el("div", {}, camera, mic, end));
+  tiles.strip.append(actions);
 
   copy.addEventListener("click", async () => {
     await navigator.clipboard.writeText(link).catch(() => shareLink.select());
@@ -74,9 +74,7 @@ const goLiveWith = async (
       for (const track of stream.getTracks()) track.stop();
       status.textContent = "Session ended";
       status.dataset.state = "ended";
-      controls.remove();
-      media.remove();
-      end.remove();
+      actions.remove();
     },
     onError: (message) => {
       status.textContent = message;
@@ -92,14 +90,12 @@ const goLiveWith = async (
       button.textContent = `${label} ${on ? "on" : "off"}`;
       announce(on);
     });
-  flip(camera, "video", "Camera", (on) => live.announceCamera(on));
+  flip(camera, "video", "Cam", (on) => live.announceCamera(on));
   flip(mic, "audio", "Mic", (on) => live.announceMuted(!on));
 
   mount(
     root,
-    el("header", { class: "top" }, el("h1", {}, "Cuppa"), status, end),
-    controls,
-    media,
+    el("header", { class: "top" }, el("h1", {}, "Cuppa"), status),
     tiles.root,
   );
 };

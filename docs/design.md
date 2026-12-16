@@ -34,5 +34,7 @@ White-label theming (#88) will let creators swap the palette. Keep colours in th
 
 ## Session layout
 
-- The host tile is pinned in a right-hand rail (300px, 112px on a phone) and sticks to the top of the viewport while the member grid scrolls beside it. It never covers a member or a control.
-- Inputs and buttons are at least 44px tall. `npm run layout` checks every screen at 375px and 320px, plus a 100-member grid.
+- The stage holds the host video and, under it, a cream strip with the viewer's controls. It sticks to the top of the viewport while the member grid scrolls. On a desktop it is the right column (about 1.15 times the grid's width). At 700px and below it spans the full width above a three-column grid.
+- A joiner's strip holds their own camera tile (120px, 96px on a phone), Cam on/off and Leave on one row. Their own tile is never in the grid and never covers the host. The host's strip holds the invite link, Copy link, Cam, Mic and End session on two rows.
+- A member tile's Remove button (host only) shows on hover, on keyboard focus, or after a tap on the tile on touch screens.
+- Inputs and buttons are at least 44px tall. `npm run layout` checks the live host and joiner views with 100 members at 1280, 375 and 320px, plus every other screen at 375 and 320px.
