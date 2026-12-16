@@ -43,6 +43,7 @@ label {
 input,
 button {
   font: inherit;
+  min-height: 44px;
   color: var(--ink);
   border: var(--border);
   border-radius: 0;
@@ -143,17 +144,22 @@ button:disabled {
   margin: 0;
 }
 .tiles {
+  --rail: 300px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--rail);
+  align-items: start;
   gap: 18px;
   width: 100%;
 }
-.tiles:has([data-role="host"][data-self="true"]) {
-  align-items: start;
+.stage {
+  grid-column: 2;
+  grid-row: 1;
+  position: sticky;
+  top: 12px;
 }
-@media (min-width: 900px) {
-  .tiles:has([data-role="host"][data-self="true"]) {
-    grid-template-columns: 1.4fr 1fr;
-  }
+.people {
+  grid-column: 1;
+  grid-row: 1;
 }
 .stage:empty,
 .people:empty {
@@ -212,7 +218,19 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 @media (max-width: 600px) {
+  .tiles {
+    --rail: 112px;
+    gap: 12px;
+  }
+  .stage {
+    top: 8px;
+  }
+  .stage .tile {
+    box-shadow: 4px 4px 0 var(--ink);
+  }
   .people {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: 1fr;
+    padding: 10px;
+    box-shadow: 4px 4px 0 var(--ink);
   }
 }

@@ -31,3 +31,8 @@ All text is ink, or cream on an ink label. Never use white or green text. Measur
 ## Theming
 
 White-label theming (#88) will let creators swap the palette. Keep colours in the four properties so that work only has to override them.
+
+## Session layout
+
+- The host tile is pinned in a right-hand rail (300px, 112px on a phone) and sticks to the top of the viewport while the member grid scrolls beside it. It never covers a member or a control.
+- Inputs and buttons are at least 44px tall. `npm run layout` checks every screen at 375px and 320px, plus a 100-member grid.
