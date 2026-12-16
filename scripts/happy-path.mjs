@@ -225,6 +225,8 @@ try {
     await framesAdvanceWithin(joiner, '[data-role="host"] video', 10_000),
   );
   check("joiner still sees exactly one host", (await joiner.locator('[data-role="host"]').count()) === 1);
+  const joinerStatus = await joiner.getByTestId("session-status").textContent();
+  check(`joiner's status shows no error after the host refresh (${joinerStatus})`, joinerStatus === "Joined");
   const status = await (await fetch(`${BASE}/api/session/${link.split("/").pop()}`)).json();
   check(`session stays live with the same host (${status.phase}, ${status.hostName})`, status.phase === "live" && status.hostName === "Hana");
   await shot(host, "03b-host-after-refresh");
