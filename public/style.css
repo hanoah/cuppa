@@ -216,3 +216,16 @@ button:disabled {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+.tile .remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
+  background: var(--cream);
+  font-size: 12px;
+}
+.tile .remove[data-armed] {
+  background: var(--ink);
+  color: var(--cream);
+}

@@ -136,6 +136,56 @@ try {
   await shot(blocked, "04-camera-blocked");
   await denied.close();
 
+  const anaId = await joiner.evaluate(() => sessionStorage.getItem("cuppa.id"));
+  const attacker = new WebSocket(`${BASE.replace(/^http/, "ws")}/api/session/${link.split("/").pop()}/ws`);
+  const attackerReply = new Promise((resolve) => {
+    attacker.addEventListener("message", (event) => {
+      const message = JSON.parse(String(event.data));
+      if (message.type === "error") resolve(message.message);
+    });
+  });
+  await new Promise((resolve) => attacker.addEventListener("open", resolve));
+  attacker.send(JSON.stringify({ type: "hello", id: "attacker-1", name: "Eve", role: "joiner" }));
+  attacker.send(JSON.stringify({ type: "remove", id: anaId }));
+  const reply = await attackerReply;
+  check(`a joiner's remove request is rejected by the server (${reply})`, /only the host/.test(reply));
+  attacker.close();
+  check("the joiner they tried to remove is still in the session", (await host.locator('[data-tile="Ana"]').count()) === 1);
+
+  const removedContext = await browser.newContext(phone);
+  const cy = await removedContext.newPage();
+  await cy.goto(link);
+  await cy.getByTestId("name-input").fill("Cy");
+  await cy.getByTestId("continue").click();
+  await cy.getByTestId("join").click();
+  await host.locator('[data-tile="Cy"]').waitFor({ timeout: TIMEOUT });
+  await cy.getByTestId("camera-toggle").click();
+  await playing(host, '[data-tile="Cy"] video');
+  const cyTile = host.locator('[data-tile="Cy"]');
+  await cyTile.getByTestId("remove-joiner").click();
+  check("one tap on Remove only asks for confirmation", (await host.locator('[data-tile="Cy"]').count()) === 1);
+  await shot(host, "06-remove-confirm-host");
+  await cyTile.getByTestId("remove-joiner").click();
+  await cy.getByTestId("session-removed").waitFor({ timeout: TIMEOUT });
+  check("the removed joiner sees 'You were removed from this session'", true);
+  check("the removed screen has no Join button", (await cy.getByTestId("join").count()) === 0);
+  check(
+    "the removed joiner's camera is stopped",
+    await cy.evaluate(() => [...document.querySelectorAll("video")].every((v) => !v.srcObject)),
+  );
+  await host.locator('[data-tile="Cy"]').waitFor({ state: "detached", timeout: TIMEOUT });
+  check("the host's roster drops the removed joiner", true);
+  check("other joiners stay in the session", (await host.locator('[data-tile="Ana"]').count()) === 1);
+  await shot(cy, "06-removed-joiner");
+  await shot(host, "06-after-remove-host");
+
+  await cy.reload();
+  await cy.getByTestId("join").click();
+  await cy.getByTestId("session-removed").waitFor({ timeout: TIMEOUT });
+  check("a removed joiner who reloads and presses Join is turned away", true);
+  check("the host still has no tile for the removed joiner", (await host.locator('[data-tile="Cy"]').count()) === 0);
+  await removedContext.close();
+
   await host.getByTestId("end-session").click();
   await joiner.getByText("Session over").waitFor({ timeout: TIMEOUT });
   check("joiner sees 'Session over' when the host ends the session", true);

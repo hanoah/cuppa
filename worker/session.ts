@@ -6,20 +6,21 @@ import {
   type ServerMessage,
   type SessionStatus,
 } from "../shared/protocol.ts";
-import { initialRoom, toRoster, transition, type Room, type RoomEvent } from "../shared/room.ts";
+import { isRemoved, roomWithRemoved, toRoster, transition, type Room, type RoomEvent } from "../shared/room.ts";
 
 const POLICY_VIOLATION = 1008;
 
 export class Session extends DurableObject {
-  private room: Room = initialRoom;
+  private room: Room = roomWithRemoved([]);
   private readonly sockets = new Map<ParticipantId, WebSocket>();
   private readonly identities = new WeakMap<WebSocket, ParticipantId>();
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
-    // Only `ended` is persisted: a live room needs open sockets, which keep the object in memory.
+    // Only `ended` and the removed ids are persisted: a live room needs open sockets, which keep the object in memory.
     void ctx.blockConcurrencyWhile(async () => {
       if (await ctx.storage.get("ended")) this.room = { phase: "ended" };
+      else this.room = roomWithRemoved((await ctx.storage.get<ParticipantId[]>("removed")) ?? []);
     });
   }
 
@@ -58,6 +59,8 @@ export class Session extends DurableObject {
     switch (message.type) {
       case "camera":
         return this.apply(socket, { type: "camera", id: self, on: message.on });
+      case "remove":
+        return this.onRemove(socket, self, message.id);
       case "end":
         return this.apply(socket, { type: "end", by: self });
       case "signal":
@@ -77,7 +80,7 @@ export class Session extends DurableObject {
       participant: { id, name, role, camera: role === "host" },
     });
     if (!result.ok) {
-      send(socket, { type: "error", message: result.error });
+      send(socket, isRemoved(this.room, id) ? { type: "removed" } : { type: "error", message: result.error });
       return socket.close(POLICY_VIOLATION, result.error.slice(0, 100));
     }
 
@@ -97,6 +100,21 @@ export class Session extends DurableObject {
     if (!result.ok) return send(socket, { type: "error", message: result.error });
     this.room = result.value;
     if (this.room.phase === "ended") return this.finish();
+    this.broadcastRoster();
+  }
+
+  private onRemove(socket: WebSocket, by: ParticipantId, id: ParticipantId): void {
+    const result = transition(this.room, { type: "remove", by, id });
+    if (!result.ok) return send(socket, { type: "error", message: result.error });
+    this.room = result.value;
+    if (this.room.phase === "live") void this.ctx.storage.put("removed", [...this.room.removed]);
+    const target = this.sockets.get(id);
+    if (target) {
+      this.sockets.delete(id);
+      this.identities.delete(target);
+      send(target, { type: "removed" });
+      target.close(1000, "removed by the host");
+    }
     this.broadcastRoster();
   }
 
