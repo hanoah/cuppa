@@ -30,12 +30,14 @@ export type ClientMessage =
   | { type: "camera"; on: boolean }
   | { type: "mute"; muted: boolean }
   | { type: "signal"; to: ParticipantId; data: SignalData }
+  | { type: "remove"; id: ParticipantId }
   | { type: "end" };
 
 export type ServerMessage =
   | { type: "roster"; phase: Phase; host?: Participant; joiners: Participant[] }
   | { type: "signal"; from: ParticipantId; data: SignalData }
   | { type: "ended" }
+  | { type: "removed" }
   | { type: "error"; message: string };
 
 export type SessionStatus = { phase: Phase; hostName: string | null };
@@ -107,6 +109,10 @@ export const parseClientMessage = (raw: unknown): Result<ClientMessage> => {
       const data = parseSignalData(json.data);
       if (!to || !data) return fail("signal needs a valid target and data");
       return { ok: true, value: { type: "signal", to, data } };
+    }
+    case "remove": {
+      const id = parseParticipantId(json.id);
+      return id ? { ok: true, value: { type: "remove", id } } : fail("remove needs a valid id");
     }
     case "end":
       return { ok: true, value: { type: "end" } };

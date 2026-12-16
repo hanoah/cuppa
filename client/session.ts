@@ -1,5 +1,5 @@
 import { parseIceServers, STUN_ONLY, type IceServer } from "../shared/ice.ts";
-import type { Role, ServerMessage, StubIdentity } from "../shared/protocol.ts";
+import type { ParticipantId, Role, ServerMessage, StubIdentity } from "../shared/protocol.ts";
 import { Mesh } from "./mesh.ts";
 import { connectSession, type SessionSocket } from "./socket.ts";
 import type { Tiles } from "./tiles.ts";
@@ -11,6 +11,7 @@ export type SessionOptions = {
   localStream: MediaStream | null;
   tiles: Tiles;
   onEnded: () => void;
+  onRemoved?: () => void;
   onError: (message: string) => void;
 };
 
@@ -19,6 +20,7 @@ export type LiveSession = {
   announceCamera: (on: boolean) => void;
   announceMuted: (muted: boolean) => void;
   end: () => void;
+  remove: (id: ParticipantId) => void;
 };
 
 const loadIceServers = (): Promise<IceServer[]> =>
@@ -46,6 +48,13 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
     options.onEnded();
   };
 
+  const removed = () => {
+    if (finished) return;
+    finished = true;
+    mesh.closeAll();
+    (options.onRemoved ?? options.onEnded)();
+  };
+
   const onMessage = (message: ServerMessage) => {
     switch (message.type) {
       case "roster": {
@@ -59,6 +68,8 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
         return;
       case "ended":
         return finish();
+      case "removed":
+        return removed();
       case "error":
         return options.onError(message.message);
     }
@@ -78,5 +89,6 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
     announceCamera: (on) => socket.send({ type: "camera", on }),
     announceMuted: (muted) => socket.send({ type: "mute", muted }),
     end: () => socket.send({ type: "end" }),
+    remove: (id) => socket.send({ type: "remove", id }),
   };
 };

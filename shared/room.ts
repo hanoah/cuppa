@@ -1,11 +1,12 @@
 import type { Participant, ParticipantId, Result, ServerMessage } from "./protocol.ts";
 
 export type Room =
-  | { phase: "waiting" }
+  | { phase: "waiting"; removed: ReadonlySet<ParticipantId> }
   | {
       phase: "live";
       host: Participant;
       joiners: ReadonlyMap<ParticipantId, Participant>;
+      removed: ReadonlySet<ParticipantId>;
     }
   | { phase: "ended" };
 
@@ -14,12 +15,21 @@ export type RoomEvent =
   | { type: "camera"; id: ParticipantId; on: boolean }
   | { type: "mute"; id: ParticipantId; muted: boolean }
   | { type: "leave"; id: ParticipantId }
+  | { type: "remove"; by: ParticipantId; id: ParticipantId }
   | { type: "end"; by: ParticipantId };
 
 const ok = (room: Room): Result<Room> => ({ ok: true, value: room });
 const reject = (error: string): Result<Room> => ({ ok: false, error });
 
-export const initialRoom: Room = { phase: "waiting" };
+export const roomWithRemoved = (removed: Iterable<ParticipantId>): Room => ({
+  phase: "waiting",
+  removed: new Set(removed),
+});
+
+export const initialRoom: Room = roomWithRemoved([]);
+
+export const isRemoved = (room: Room, id: ParticipantId): boolean =>
+  room.phase !== "ended" && room.removed.has(id);
 
 export const transition = (room: Room, event: RoomEvent): Result<Room> => {
   switch (event.type) {
@@ -31,6 +41,8 @@ export const transition = (room: Room, event: RoomEvent): Result<Room> => {
       return mute(room, event.id, event.muted);
     case "leave":
       return leave(room, event.id);
+    case "remove":
+      return remove(room, event.by, event.id);
     case "end":
       return end(room, event.by);
   }
@@ -41,7 +53,7 @@ const hello = (room: Room, participant: Participant): Result<Room> => {
 
   if (participant.role === "host") {
     if (room.phase === "waiting") {
-      return ok({ phase: "live", host: participant, joiners: new Map() });
+      return ok({ phase: "live", host: participant, joiners: new Map(), removed: room.removed });
     }
     // The same id may re-say hello so a host can reconnect.
     return room.host.id === participant.id
@@ -50,6 +62,7 @@ const hello = (room: Room, participant: Participant): Result<Room> => {
   }
 
   if (room.phase === "waiting") return reject("this session is not live");
+  if (room.removed.has(participant.id)) return reject("you were removed from this session");
   if (participant.id === room.host.id) return reject("this id belongs to the host");
   return ok({ ...room, joiners: new Map(room.joiners).set(participant.id, participant) });
 };
@@ -74,6 +87,15 @@ const leave = (room: Room, id: ParticipantId): Result<Room> => {
   const joiners = new Map(room.joiners);
   joiners.delete(id);
   return ok({ ...room, joiners });
+};
+
+const remove = (room: Room, by: ParticipantId, id: ParticipantId): Result<Room> => {
+  if (room.phase !== "live") return reject("this session is not live");
+  if (room.host.id !== by) return reject("only the host can remove a joiner");
+  if (!room.joiners.has(id)) return reject("unknown participant");
+  const joiners = new Map(room.joiners);
+  joiners.delete(id);
+  return ok({ ...room, joiners, removed: new Set(room.removed).add(id) });
 };
 
 const end = (room: Room, by: ParticipantId): Result<Room> => {

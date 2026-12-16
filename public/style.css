@@ -235,3 +235,16 @@ button:disabled {
   font: 700 13px/1.2 var(--mono);
   text-transform: uppercase;
 }
+.tile .remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
+  background: var(--cream);
+  font-size: 12px;
+}
+.tile .remove[data-armed] {
+  background: var(--ink);
+  color: var(--cream);
+}
