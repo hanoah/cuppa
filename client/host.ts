@@ -1,6 +1,6 @@
 import { el, mount } from "./dom.ts";
 import { loadIdentity, signIn } from "./identity.ts";
-import { startSession } from "./session.ts";
+import { startSession, type LiveSession } from "./session.ts";
 import { Tiles } from "./tiles.ts";
 
 export const showHost = (root: HTMLElement): void => {
@@ -48,7 +48,8 @@ const goLiveWith = async (
   stream: MediaStream,
 ): Promise<void> => {
   const link = `${location.origin}/s/${sessionId}`;
-  const tiles = new Tiles(identity.id);
+  let live: LiveSession;
+  const tiles = new Tiles(identity.id, (id) => live.remove(id));
   const status = el("p", { class: "status", "data-testid": "session-status" }, "You're live");
   const shareLink = el("input", { readonly: "", value: link, "data-testid": "share-link" });
   const copy = el("button", { class: "primary", "data-testid": "copy-link" }, "Copy link");
@@ -60,7 +61,7 @@ const goLiveWith = async (
     copy.textContent = "Copied";
   });
 
-  const live = await startSession({
+  live = await startSession({
     sessionId,
     identity,
     role: "host",
