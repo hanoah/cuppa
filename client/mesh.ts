@@ -1,6 +1,5 @@
+import type { IceServer } from "../shared/ice.ts";
 import type { ParticipantId, SignalData } from "../shared/protocol.ts";
-
-const ICE_SERVERS: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
 
 type Peer = {
   pc: RTCPeerConnection;
@@ -26,6 +25,7 @@ export class Mesh {
 
   constructor(
     private readonly selfId: ParticipantId,
+    private readonly iceServers: IceServer[],
     private readonly handlers: MeshHandlers,
   ) {}
 
@@ -78,7 +78,7 @@ export class Mesh {
     const existing = this.peers.get(id);
     if (existing) return existing;
 
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     const peer: Peer = {
       pc,
       polite: this.selfId > id,
