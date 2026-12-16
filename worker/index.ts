@@ -1,4 +1,5 @@
 import { parseIceServers, STUN_ONLY, type IceServer } from "../shared/ice.ts";
+import { PLACE_HEADER, placeOf, SESSION_ID_HEADER } from "../shared/tally.ts";
 import { Session } from "./session.ts";
 
 export { Session };
@@ -36,6 +37,9 @@ export default {
     }
     const match = ROUTE.exec(pathname);
     if (!match) return new Response("not found", { status: 404 });
-    return env.SESSION.get(env.SESSION.idFromName(match[1]!)).fetch(request);
+    const forwarded = new Request(request);
+    forwarded.headers.set(SESSION_ID_HEADER, match[1]!);
+    forwarded.headers.set(PLACE_HEADER, JSON.stringify(placeOf(request.cf)));
+    return env.SESSION.get(env.SESSION.idFromName(match[1]!)).fetch(forwarded);
   },
 };
