@@ -6,7 +6,8 @@ const CONFIRM_MS = 3000;
 type Tile = { root: HTMLElement; video: HTMLVideoElement };
 
 export class Tiles {
-  private readonly stage = el("div", { class: "stage" });
+  readonly strip = el("div", { class: "strip", "data-testid": "strip" });
+  private readonly stage = el("div", { class: "stage" }, this.strip);
   private readonly people = el("div", { class: "people panel" });
   readonly root = el("div", { class: "tiles", "data-testid": "tiles" }, this.stage, this.people);
   private readonly tiles = new Map<ParticipantId, Tile>();
@@ -42,9 +43,15 @@ export class Tiles {
       video.muted = participant.id === this.selfId;
       const root = el("div", { class: "tile" }, video, el("span", { class: "label" }));
       if (this.onRemove && participant.role === "joiner" && participant.id !== this.selfId) {
-        root.append(this.removeButton(participant.id));
+        const remove = this.removeButton(participant.id);
+        root.append(remove);
+        root.addEventListener("click", (event) => {
+          if (!remove.contains(event.target as Node)) root.toggleAttribute("data-revealed");
+        });
       }
-      (participant.role === "host" ? this.stage : this.people).append(root);
+      if (participant.role === "host") this.stage.prepend(root);
+      else if (participant.id === this.selfId) this.strip.prepend(root);
+      else this.people.append(root);
       tile = { root, video };
       this.tiles.set(participant.id, tile);
       this.attach(participant.id, tile);
@@ -56,7 +63,7 @@ export class Tiles {
     tile.root.dataset.initial = participant.name.charAt(0).toUpperCase();
     if (participant.id === this.selfId) tile.root.dataset.self = "true";
     tile.root.querySelector(".label")!.textContent =
-      participant.id === this.selfId ? `${participant.name} (you)` : participant.name;
+      participant.id === this.selfId ? "You" : participant.name;
   }
 
   private removeButton(id: ParticipantId): HTMLButtonElement {

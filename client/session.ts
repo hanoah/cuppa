@@ -20,6 +20,7 @@ export type LiveSession = {
   announceCamera: (on: boolean) => void;
   announceMuted: (muted: boolean) => void;
   end: () => void;
+  leave: () => void;
   remove: (id: ParticipantId) => void;
 };
 
@@ -92,6 +93,11 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
     announceCamera: (on) => socket.send({ type: "camera", on }),
     announceMuted: (muted) => socket.send({ type: "mute", muted }),
     end: () => socket.send({ type: "end" }),
+    leave: () => {
+      finished = true;
+      mesh.closeAll();
+      socket.close();
+    },
     remove: (id) => socket.send({ type: "remove", id }),
   };
 };
