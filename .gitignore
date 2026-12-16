@@ -1,0 +1,4 @@
+node_modules
+.wrangler
+artifacts/
+public/app.js

@@ -1,0 +1,71 @@
+import type { Role, ServerMessage, StubIdentity } from "../shared/protocol.ts";
+import { Mesh } from "./mesh.ts";
+import { connectSession, type SessionSocket } from "./socket.ts";
+import type { Tiles } from "./tiles.ts";
+
+export type SessionOptions = {
+  sessionId: string;
+  identity: StubIdentity;
+  role: Role;
+  localStream: MediaStream | null;
+  tiles: Tiles;
+  onEnded: () => void;
+  onError: (message: string) => void;
+};
+
+export type LiveSession = {
+  setCamera: (stream: MediaStream | null) => void;
+  end: () => void;
+};
+
+export const startSession = async (options: SessionOptions): Promise<LiveSession> => {
+  const { sessionId, identity, role, tiles } = options;
+  let finished = false;
+  let socket: SessionSocket;
+
+  const mesh = new Mesh(identity.id, {
+    sendSignal: (to, data) => socket.send({ type: "signal", to, data }),
+    onRemoteStream: (peer, stream) => tiles.setStream(peer, stream),
+  });
+  mesh.setLocalStream(options.localStream);
+  tiles.setStream(identity.id, options.localStream);
+
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    mesh.closeAll();
+    options.onEnded();
+  };
+
+  const onMessage = (message: ServerMessage) => {
+    switch (message.type) {
+      case "roster": {
+        const everyone = message.host ? [message.host, ...message.joiners] : message.joiners;
+        tiles.update(everyone);
+        mesh.sync(everyone.map((p) => p.id));
+        return;
+      }
+      case "signal":
+        mesh.handleSignal(message.from, message.data).catch(console.error);
+        return;
+      case "ended":
+        return finish();
+      case "error":
+        return options.onError(message.message);
+    }
+  };
+
+  socket = await connectSession(sessionId, onMessage, () => {
+    if (!finished) options.onError("Lost the connection to the session.");
+  });
+  socket.send({ type: "hello", id: identity.id, name: identity.name, role });
+
+  return {
+    setCamera: (stream) => {
+      mesh.setLocalStream(stream);
+      tiles.setStream(identity.id, stream);
+      socket.send({ type: "camera", on: stream !== null });
+    },
+    end: () => socket.send({ type: "end" }),
+  };
+};

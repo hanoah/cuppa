@@ -1,0 +1,69 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 1rem;
+}
+label {
+  display: grid;
+  gap: 0.25rem;
+  margin: 1rem 0;
+}
+input,
+button {
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+.row input {
+  flex: 1 1 14rem;
+}
+.danger {
+  background: #b3261e;
+  color: white;
+  border: 0;
+  border-radius: 4px;
+}
+.error {
+  color: #b3261e;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+.tile {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: #222;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.tile video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tile[data-camera="false"] video {
+  visibility: hidden;
+}
+.tile .label {
+  position: absolute;
+  left: 0.5rem;
+  bottom: 0.5rem;
+  color: white;
+  background: rgb(0 0 0 / 0.55);
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+}

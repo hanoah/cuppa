@@ -1,0 +1,20 @@
+{
+  "name": "cuppa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild client/main.ts --bundle --format=esm --target=es2022 --outfile=public/app.js",
+    "dev": "npm run build && wrangler dev",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.client.json",
+    "happy-path": "npm run build && node scripts/happy-path.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.0",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.173.1"
+  }
+}
