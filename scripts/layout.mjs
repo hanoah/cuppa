@@ -154,6 +154,12 @@ const smallScreens = async (browser, width) => {
 
   await host.goto(BASE);
   await screen(host, width, "host start");
+  await host.getByTestId("palette-custom").click();
+  await screen(host, width, "host start custom");
+  await host.getByTestId("custom-bg").fill("#777777");
+  await host.getByTestId("custom-accent").fill("#888888");
+  await screen(host, width, "host start unreadable");
+  await host.getByTestId("palette-poster").click();
   await host.getByTestId("name-input").fill("Hana");
   await host.getByTestId("go-live").click();
   await host.getByTestId("share-link").waitFor({ timeout: TIMEOUT });
@@ -189,6 +195,41 @@ const smallScreens = async (browser, width) => {
   await screen(host, width, "host session ended");
   await hostCtx.close();
   await joinerCtx.close();
+};
+
+const PALETTES = [
+  { id: "poster", bg: "rgb(142, 187, 218)" },
+  { id: "blush", bg: "rgb(247, 198, 217)" },
+  { id: "steel", bg: "rgb(159, 177, 196)" },
+  { id: "oat", bg: "rgb(230, 222, 203)" },
+  { id: "custom", bg: "rgb(30, 42, 58)" },
+];
+
+const palettes = async (browser) => {
+  for (const { id, bg } of PALETTES) {
+    const hostCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const joinerCtx = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
+    const host = await hostCtx.newPage();
+    const joiner = await joinerCtx.newPage();
+    await host.goto(BASE);
+    await host.getByTestId("name-input").fill("Hana");
+    await host.getByTestId(`palette-${id}`).click();
+    await host.getByTestId("go-live").click();
+    await host.getByTestId("share-link").waitFor({ timeout: TIMEOUT });
+    await joiner.goto(await host.getByTestId("share-link").inputValue());
+    await joiner.getByTestId("name-input").fill("Ana");
+    await joiner.getByTestId("continue").click();
+    await joiner.getByTestId("join").click();
+    await host.locator('[data-tile="Ana"]').waitFor({ timeout: TIMEOUT });
+    await joiner.locator('[data-role="host"]').waitFor({ timeout: TIMEOUT });
+    for (const [page, role, width] of [[host, "host", 1280], [joiner, "joiner", 375]]) {
+      const colour = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      check(`${id} palette: ${role} at ${width}px shows the host's background (${colour})`, colour === bg);
+      await page.screenshot({ path: `${SHOTS}palette-${id}-${role}-${width}.png` });
+    }
+    await hostCtx.close();
+    await joinerCtx.close();
+  }
 };
 
 const CROWD = 99;
@@ -332,6 +373,7 @@ try {
   for (const width of WIDTHS) await liveRoom(browser, width);
   await hundredMembers(browser);
   for (const width of [375, 320]) await smallScreens(browser, width);
+  await palettes(browser);
   console.log(`\nScreenshots in ${SHOTS}`);
 } catch (error) {
   failed = true;

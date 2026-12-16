@@ -4,22 +4,30 @@ Cuppa uses the Poster direction: flat colour, thick ink borders and hard offset 
 
 ## Palette
 
-The palette is four custom properties on `:root`. Every colour in the stylesheet reads from them, so no rule contains a raw hex value.
+The palette is six custom properties on `:root`. Every colour in the stylesheet reads from them, so no rule contains a raw hex value. The stylesheet's defaults are Poster.
 
-| Property  | Value     | Use                                      |
-| --------- | --------- | ---------------------------------------- |
-| `--green` | `#00A446` | Main actions, the host stage             |
-| `--cream` | `#FFEEA4` | Panels, inputs, secondary buttons        |
-| `--blue`  | `#8EBBDA` | Page background                          |
-| `--ink`   | `#111111` | All text, borders, shadows               |
+| Property      | Poster    | Use                                          |
+| ------------- | --------- | -------------------------------------------- |
+| `--bg`        | `#8EBBDA` | Page background                              |
+| `--accent`    | `#00A446` | Main actions, the host stage, the live dot   |
+| `--panel`     | `#FFEEA4` | Panels, inputs, secondary buttons, tiles     |
+| `--second`    | `#8EBBDA` | The initial circle on a camera-off tile      |
+| `--ink`       | `#111111` | Text, borders, shadows                       |
+| `--on-accent` | `#111111` | Text on accent buttons                       |
+
+## Theming
+
+A host picks a palette on the go-live form: Poster, Blush, Steel, Oat or a custom pair. A palette is two colours, a background and an accent. `derive()` in `shared/palette.ts` works out the other four and the worst WCAG contrast between any text colour and the surface it sits on. A palette is readable when that is at least 4.5:1. The form refuses an unreadable pair, and so does the server when the host goes live. `client/theme.ts` writes the derived colours onto the document root, for the host and for every joiner, from the lobby on.
+
+Poster was picked by hand before palettes were derived, so `derive()` pins its panel, second, ink and on-accent to the values above.
 
 ## Contrast rule
 
-All text is ink, or cream on an ink label. Never use white or green text. Measured on this palette, white on green is 3.28:1 and green on cream is 2.82:1, and both fail WCAG AA (4.5:1). Ink on green is 5.75:1, ink on cream and ink on blue are higher, and cream on ink is higher still.
+Text is ink on bg, panel or second, panel on an ink label, or on-accent on accent. `derive()` checks all of these, so never put text on a surface it does not check. On Poster, white on green would be 3.28:1 and green on cream 2.82:1, and both fail WCAG AA (4.5:1).
 
 ## Poster traits
 
-- The page is blue. Panels and inputs are cream.
+- The page is the background colour. Panels and inputs are the panel colour.
 - The host stage has a green frame and backdrop with an 8px hard ink shadow. Joiner tiles are cream with 3px ink borders.
 - The wordmark is heavy, uppercase, tightly spaced, 44px on desktop and 34px on a phone.
 - Buttons have a 3px ink border, square corners, a 4px hard ink shadow and uppercase heavy type. Main actions are green and secondary actions are cream. End session is ink with a cream label so nobody mistakes it for a main action.
@@ -27,10 +35,6 @@ All text is ink, or cream on an ink label. Never use white or green text. Measur
 - Names on video tiles are at least 14px, bold, normal case, cream on an ink label.
 - Video fills its tile with `object-fit: cover`.
 - There is no motion. Add a `prefers-reduced-motion` rule if you add any.
-
-## Theming
-
-White-label theming (#88) will let creators swap the palette. Keep colours in the four properties so that work only has to override them.
 
 ## Session layout
 

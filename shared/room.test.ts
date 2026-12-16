@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseClientMessage, type ConnectionId, type Participant, type ParticipantId } from "./protocol.ts";
 import { initialRoom, isRemoved, roomWithRemoved, toRoster, transition, type Room, type RoomEvent } from "./room.ts";
+import { parseHex, POSTER, type Palette } from "./palette.ts";
 
 const person = (id: string, role: Participant["role"]): Participant => ({
   id: id as ParticipantId,
@@ -21,7 +22,7 @@ const run = (events: RoomEvent[], from: Room = initialRoom): Room =>
     return result.value;
   }, from);
 
-const live = () => run([{ type: "hello", participant: host }]);
+const live = () => run([{ type: "hello", participant: host, palette: POSTER }]);
 
 describe("room transitions", () => {
   it("goes live on the first host hello", () => {
@@ -32,7 +33,7 @@ describe("room transitions", () => {
 
   it("lets joiners in once live and lists them in the roster", () => {
     const room = run([
-      { type: "hello", participant: host },
+      { type: "hello", participant: host, palette: POSTER },
       { type: "hello", participant: ana },
       { type: "hello", participant: ben },
     ]);
@@ -56,7 +57,7 @@ describe("room transitions", () => {
 
   it("turns a joiner camera on and off without touching others", () => {
     const joined = run([
-      { type: "hello", participant: host },
+      { type: "hello", participant: host, palette: POSTER },
       { type: "hello", participant: ana },
       { type: "hello", participant: ben },
     ]);
@@ -68,7 +69,7 @@ describe("room transitions", () => {
 
   it("removes a joiner who leaves", () => {
     const room = run([
-      { type: "hello", participant: host },
+      { type: "hello", participant: host, palette: POSTER },
       { type: "hello", participant: ana },
       { type: "leave", id: ana.id },
     ]);
@@ -131,6 +132,29 @@ describe("room transitions", () => {
   });
 });
 
+describe("session palette", () => {
+  const blush: Palette = { bg: parseHex("#F7C6D9")!, accent: parseHex("#E8508A")! };
+
+  it("sends the host's palette to everyone in the roster", () => {
+    const room = run([{ type: "hello", participant: host, palette: blush }, { type: "hello", participant: ana }]);
+    expect(toRoster(room).palette).toEqual(blush);
+  });
+
+  it("keeps the palette the host went live with when they reconnect", () => {
+    const room = run(
+      [{ type: "hello", participant: host, palette: blush }, { type: "hello", participant: host, palette: POSTER }],
+    );
+    expect(toRoster(room).palette).toEqual(blush);
+  });
+
+  it("will not go live without a palette", () => {
+    expect(transition(initialRoom, { type: "hello", participant: host })).toEqual({
+      ok: false,
+      error: "going live needs a palette",
+    });
+  });
+});
+
 describe("removing a joiner", () => {
   const withAna = () => run([{ type: "hello", participant: ana }, { type: "hello", participant: ben }], live());
 
@@ -165,7 +189,7 @@ describe("removing a joiner", () => {
   });
 
   it("carries the block into a fresh room seeded from storage", () => {
-    const room = run([{ type: "hello", participant: host }], roomWithRemoved([ana.id]));
+    const room = run([{ type: "hello", participant: host, palette: POSTER }], roomWithRemoved([ana.id]));
     expect(transition(room, { type: "hello", participant: ana }).ok).toBe(false);
   });
 });
@@ -195,6 +219,23 @@ describe("client message parsing", () => {
     ["signal with unknown data", { type: "signal", to: "a", data: { kind: "ping" } }],
   ])("rejects %s", (_label, message) => {
     expect(parse(message).ok).toBe(false);
+  });
+
+  it("accepts a host hello with a readable palette", () => {
+    const hello = { type: "hello", id: "h", name: "Hana", role: "host", palette: { bg: "#1e2a3a", accent: "#f2c14e" } };
+    expect(parse(hello)).toEqual({
+      ok: true,
+      value: { ...hello, palette: { bg: "#1E2A3A", accent: "#F2C14E" } },
+    });
+  });
+
+  it("rejects a host hello with an unreadable palette", () => {
+    const hello = { type: "hello", id: "h", name: "Hana", role: "host", palette: { bg: "#777777", accent: "#888888" } };
+    expect(parse(hello)).toEqual({ ok: false, error: "these two colours are hard to read together" });
+  });
+
+  it("rejects a host hello without a palette", () => {
+    expect(parse({ type: "hello", id: "h", name: "Hana", role: "host" }).ok).toBe(false);
   });
 
   it("accepts a remove with a valid target", () => {

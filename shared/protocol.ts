@@ -1,3 +1,5 @@
+import { parsePalette, type Palette } from "./palette.ts";
+
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export type ParticipantId = string & { readonly __brand: "ParticipantId" };
@@ -28,7 +30,8 @@ export type SignalData =
     };
 
 export type ClientMessage =
-  | { type: "hello"; id: ParticipantId; name: string; role: Role }
+  | { type: "hello"; id: ParticipantId; name: string; role: "host"; palette: Palette }
+  | { type: "hello"; id: ParticipantId; name: string; role: "joiner" }
   | { type: "camera"; on: boolean }
   | { type: "mute"; muted: boolean }
   | { type: "signal"; to: ParticipantId; data: SignalData }
@@ -36,13 +39,13 @@ export type ClientMessage =
   | { type: "end" };
 
 export type ServerMessage =
-  | { type: "roster"; phase: Phase; host?: Participant; joiners: Participant[] }
+  | { type: "roster"; phase: Phase; host?: Participant; palette?: Palette; joiners: Participant[] }
   | { type: "signal"; from: ParticipantId; data: SignalData }
   | { type: "ended" }
   | { type: "removed" }
   | { type: "error"; message: string };
 
-export type SessionStatus = { phase: Phase; hostName: string | null };
+export type SessionStatus = { phase: Phase; hostName: string | null; palette: Palette | null };
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_NAME = 40;
@@ -95,8 +98,11 @@ export const parseClientMessage = (raw: unknown): Result<ClientMessage> => {
       const name = parseName(json.name);
       if (!id) return fail("hello needs a valid id");
       if (!name) return fail("hello needs a name of 1 to 40 characters");
-      if (json.role !== "host" && json.role !== "joiner") return fail("hello needs a role");
-      return { ok: true, value: { type: "hello", id, name, role: json.role } };
+      if (json.role === "joiner") return { ok: true, value: { type: "hello", id, name, role: "joiner" } };
+      if (json.role !== "host") return fail("hello needs a role");
+      const palette = parsePalette(json.palette);
+      if (!palette.ok) return palette;
+      return { ok: true, value: { type: "hello", id, name, role: "host", palette: palette.value } };
     }
     case "camera":
       return typeof json.on === "boolean"

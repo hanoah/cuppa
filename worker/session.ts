@@ -39,6 +39,7 @@ export class Session extends DurableObject {
     return {
       phase: this.room.phase,
       hostName: this.room.phase === "live" ? this.room.host.name : null,
+      palette: this.room.phase === "live" ? this.room.palette : null,
     };
   }
 
@@ -80,6 +81,7 @@ export class Session extends DurableObject {
     const { id, name, role } = message;
     const result = transition(this.room, {
       type: "hello",
+      palette: message.role === "host" ? message.palette : undefined,
       participant: {
         id,
         name,
