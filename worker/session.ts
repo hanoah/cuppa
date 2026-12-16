@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   parseClientMessage,
   type ClientMessage,
+  type ConnectionId,
   type ParticipantId,
   type ServerMessage,
   type SessionStatus,
@@ -79,7 +80,14 @@ export class Session extends DurableObject {
     const { id, name, role } = message;
     const result = transition(this.room, {
       type: "hello",
-      participant: { id, name, role, camera: role === "host", muted: false },
+      participant: {
+        id,
+        name,
+        role,
+        camera: role === "host",
+        muted: false,
+        connectionId: crypto.randomUUID() as ConnectionId,
+      },
     });
     if (!result.ok) {
       send(socket, isRemoved(this.room, id) ? { type: "removed" } : { type: "error", message: result.error });
@@ -122,7 +130,7 @@ export class Session extends DurableObject {
 
   private relay(socket: WebSocket, from: ParticipantId, message: Extract<ClientMessage, { type: "signal" }>): void {
     const target = this.sockets.get(message.to);
-    if (!target) return send(socket, { type: "error", message: "that participant is not here" });
+    if (!target) return;
     send(target, { type: "signal", from, data: message.data });
   }
 

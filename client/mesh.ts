@@ -1,7 +1,8 @@
 import type { IceServer } from "../shared/ice.ts";
-import type { ParticipantId, SignalData } from "../shared/protocol.ts";
+import type { ConnectionId, Participant, ParticipantId, SignalData } from "../shared/protocol.ts";
 
 type Peer = {
+  connectionId: ConnectionId;
   pc: RTCPeerConnection;
   polite: boolean;
   makingOffer: boolean;
@@ -29,12 +30,12 @@ export class Mesh {
     private readonly handlers: MeshHandlers,
   ) {}
 
-  sync(present: ParticipantId[]): void {
-    const wanted = new Set(present.filter((id) => id !== this.selfId));
-    for (const id of wanted) this.ensure(id);
-    for (const id of [...this.peers.keys()]) {
-      if (!wanted.has(id)) this.drop(id);
+  sync(present: Pick<Participant, "id" | "connectionId">[]): void {
+    const wanted = new Map(present.filter((p) => p.id !== this.selfId).map((p) => [p.id, p.connectionId]));
+    for (const [id, peer] of [...this.peers]) {
+      if (wanted.get(id) !== peer.connectionId) this.drop(id);
     }
+    for (const [id, connectionId] of wanted) this.ensure(id, connectionId);
   }
 
   setLocalStream(stream: MediaStream | null): void {
@@ -43,7 +44,8 @@ export class Mesh {
   }
 
   async handleSignal(from: ParticipantId, data: SignalData): Promise<void> {
-    const peer = this.ensure(from);
+    const peer = this.peers.get(from);
+    if (!peer) return;
     const { pc } = peer;
 
     if (data.kind === "candidate") {
@@ -74,12 +76,12 @@ export class Mesh {
     for (const id of [...this.peers.keys()]) this.drop(id);
   }
 
-  private ensure(id: ParticipantId): Peer {
-    const existing = this.peers.get(id);
-    if (existing) return existing;
+  private ensure(id: ParticipantId, connectionId: ConnectionId): void {
+    if (this.peers.has(id)) return;
 
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     const peer: Peer = {
+      connectionId,
       pc,
       polite: this.selfId > id,
       makingOffer: false,
@@ -116,7 +118,6 @@ export class Mesh {
     };
 
     this.attachLocal(peer);
-    return peer;
   }
 
   private attachLocal(peer: Peer): void {

@@ -1,7 +1,7 @@
-import type { SessionStatus, StubIdentity } from "../shared/protocol.ts";
+import type { StubIdentity } from "../shared/protocol.ts";
 import { el, mount } from "./dom.ts";
 import { loadIdentity, signIn } from "./identity.ts";
-import { startSession, type LiveSession } from "./session.ts";
+import { fetchStatus, startSession, type LiveSession } from "./session.ts";
 import { Tiles } from "./tiles.ts";
 
 const POLL_MS = 2000;
@@ -27,9 +27,6 @@ const askName = (root: HTMLElement, sessionId: string): void => {
     el("section", { class: "panel" }, el("label", {}, "Your name", name), next, error),
   );
 };
-
-const fetchStatus = async (sessionId: string): Promise<SessionStatus> =>
-  (await fetch(`/api/session/${sessionId}`)).json() as Promise<SessionStatus>;
 
 const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity): void => {
   const status = el("p", { "data-testid": "session-status" });

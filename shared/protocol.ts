@@ -1,6 +1,7 @@
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export type ParticipantId = string & { readonly __brand: "ParticipantId" };
+export type ConnectionId = string & { readonly __brand: "ConnectionId" };
 export type Role = "host" | "joiner";
 
 export type Participant = {
@@ -9,6 +10,7 @@ export type Participant = {
   role: Role;
   camera: boolean;
   muted: boolean;
+  connectionId: ConnectionId;
 };
 
 export type Phase = "waiting" | "live" | "ended";
