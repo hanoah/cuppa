@@ -58,7 +58,7 @@ try {
   const errors = [];
   host.on("pageerror", (error) => errors.push(error.message));
 
-  await host.goto(BASE);
+  await host.goto(`${BASE}/host`);
   await host.getByTestId("title-input").fill(TITLE);
   await host.getByTestId("name-input").fill("Hana");
   await host.getByTestId("palette-blush").click();

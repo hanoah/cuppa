@@ -174,7 +174,7 @@ const smallScreens = async (browser, width) => {
   await host.getByTestId("pre-live").waitFor({ timeout: TIMEOUT });
   await screen(host, width, "host pre-live");
 
-  await host.goto(BASE);
+  await host.goto(`${BASE}/host`);
   await screen(host, width, "host start");
   await host.getByTestId("palette-custom").click();
   await screen(host, width, "host start custom");
@@ -237,7 +237,7 @@ const palettes = async (browser) => {
     const joinerCtx = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
     const host = await hostCtx.newPage();
     const joiner = await joinerCtx.newPage();
-    await host.goto(BASE);
+    await host.goto(`${BASE}/host`);
     await host.getByTestId("name-input").fill("Hana");
     await host.getByTestId("title-input").fill("Sunday deep work");
     await host.getByTestId(`palette-${id}`).click();
@@ -338,7 +338,7 @@ const liveRoom = async (browser, width) => {
   await addCrowd(host);
   await addCrowd(joiner);
 
-  await host.goto(BASE);
+  await host.goto(`${BASE}/host`);
   await host.getByTestId("title-input").fill(LONG_TITLE);
   await host.getByTestId("name-input").fill("Hana");
   await host.getByTestId("go-live").click();

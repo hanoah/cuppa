@@ -10,7 +10,7 @@ const PROPERTIES = {
   onAccent: "--on-accent",
 } as const satisfies Partial<Record<keyof Theme, string>>;
 
-const CUSTOM_START: Palette = { bg: parseHex("#1E2A3A")!, accent: parseHex("#F2C14E")! };
+export const CUSTOM_START: Palette = { bg: parseHex("#1E2A3A")!, accent: parseHex("#F2C14E")! };
 const UNREADABLE = "These two colours are hard to read together. Try a lighter background or a stronger accent.";
 
 export const applyTheme = (palette: Palette): void => {
@@ -21,7 +21,7 @@ export const applyTheme = (palette: Palette): void => {
   }
 };
 
-const chips = (palette: Palette): HTMLElement => {
+export const chips = (palette: Palette): HTMLElement => {
   const theme = derive(palette);
   const chip = (colour: string) => {
     const node = el("i");

@@ -1,6 +1,7 @@
 import { parseIceServers, STUN_ONLY, type IceServer } from "../shared/ice.ts";
 import { PLACE_HEADER, placeOf, SESSION_ID_HEADER } from "../shared/tally.ts";
 import { BRAND_CARD_PATH, headTags, previewOf, previewTitle, type Preview } from "../shared/preview.ts";
+import { parseWhatsAppNumber } from "../shared/enquiry.ts";
 import type { SessionStatus } from "../shared/protocol.ts";
 import { renderCard } from "./card.ts";
 import { Session } from "./session.ts";
@@ -12,11 +13,13 @@ type Env = {
   SESSION: DurableObjectNamespace;
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;
+  /** Where "Run a free session with me" goes: digits only, with the country code. Unset hides the offer. */
+  WHATSAPP_NUMBER?: string;
 };
 
 const ROUTE = /^\/api\/session\/([A-Za-z0-9_-]{1,64})(\/ws|\/schedule)?$/;
 const CARD_ROUTE = /^\/api\/session\/([A-Za-z0-9_-]{1,64})\/card\.png$/;
-const PAGE_ROUTE = /^\/(?:s\/([A-Za-z0-9_-]{1,64}))?$/;
+const PAGE_ROUTE = /^\/(?:host|s\/([A-Za-z0-9_-]{1,64}))?$/;
 const CARD_CACHE_SECONDS = 300;
 const TURN_TTL_SECONDS = 24 * 60 * 60;
 
@@ -44,12 +47,14 @@ const sessionStatus = (env: Env, id: string): Promise<SessionStatus | null> =>
     .then((response) => (response.ok ? response.json<SessionStatus>() : null))
     .catch(() => null);
 
-/** The SPA shell with tags that make a shared link unfurl as the session, not a blank Cuppa page. */
+/** The landing page at "/", otherwise the app shell, with tags that make a shared link unfurl as the session, not a blank Cuppa page. */
 const page = async (request: Request, env: Env, id: string | undefined): Promise<Response> => {
   const url = new URL(request.url);
   const preview: Preview = id ? previewOf(id, await sessionStatus(env, id)) : { kind: "brand" };
-  const shell = await env.ASSETS.fetch(new URL("/", url));
+  const shell = await env.ASSETS.fetch(new URL(url.pathname === "/" ? "/" : "/host", url));
+  const whatsApp = parseWhatsAppNumber(env.WHATSAPP_NUMBER);
   return new HTMLRewriter()
+    .on("[data-offer]", { element: (offer) => void (whatsApp ? offer.setAttribute("data-offer", whatsApp) : offer.remove()) })
     .on("title", { element: (title) => void title.setInnerContent(previewTitle(preview)) })
     .on("head", { element: (head) => void head.append(headTags(preview, url.origin), { html: true }) })
     .transform(shell);

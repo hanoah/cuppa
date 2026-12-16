@@ -148,7 +148,9 @@ try {
     card.bytes = image.bytes;
   }
 
-  const homeMeta = metaTags(await (await fetch(`${BASE}/`)).text());
+  const home = await (await fetch(`${BASE}/`)).text();
+  check("without a WhatsApp number, the landing page makes no offer", home.includes("Try it now") && !home.includes("free session"));
+  const homeMeta = metaTags(home);
   check("home og:title is the brand line", homeMeta["og:title"] === "Cuppa · Live body doubling");
   check("home og:image is the static brand card", homeMeta["og:image"] === `${BASE}/card.png`);
   const unknownMeta = metaTags(await (await fetch(`${BASE}/s/never-went-live-${run}`)).text());
