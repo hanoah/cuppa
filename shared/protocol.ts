@@ -8,6 +8,7 @@ export type Participant = {
   name: string;
   role: Role;
   camera: boolean;
+  muted: boolean;
 };
 
 export type Phase = "waiting" | "live" | "ended";
@@ -27,6 +28,7 @@ export type SignalData =
 export type ClientMessage =
   | { type: "hello"; id: ParticipantId; name: string; role: Role }
   | { type: "camera"; on: boolean }
+  | { type: "mute"; muted: boolean }
   | { type: "signal"; to: ParticipantId; data: SignalData }
   | { type: "remove"; id: ParticipantId }
   | { type: "end" };
@@ -98,6 +100,10 @@ export const parseClientMessage = (raw: unknown): Result<ClientMessage> => {
       return typeof json.on === "boolean"
         ? { ok: true, value: { type: "camera", on: json.on } }
         : fail("camera needs a boolean");
+    case "mute":
+      return typeof json.muted === "boolean"
+        ? { ok: true, value: { type: "mute", muted: json.muted } }
+        : fail("mute needs a boolean");
     case "signal": {
       const to = parseParticipantId(json.to);
       const data = parseSignalData(json.data);

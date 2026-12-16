@@ -54,6 +54,22 @@ const playing = (page, selector) =>
 const audioTracks = (page, selector) =>
   page.evaluate((sel) => document.querySelector(sel).srcObject.getAudioTracks().length, selector);
 
+const inboundAudioEnergy = (page) =>
+  page.evaluate(async () => {
+    for (const pc of window.__pcs) {
+      for (const report of (await pc.getStats()).values()) {
+        if (report.type === "inbound-rtp" && report.kind === "audio") return report.totalAudioEnergy ?? 0;
+      }
+    }
+    return -1;
+  });
+
+const energyGainOver = async (page, ms) => {
+  const before = await inboundAudioEnergy(page);
+  await new Promise((r) => setTimeout(r, ms));
+  return (await inboundAudioEnergy(page)) - before;
+};
+
 const shot = (page, name) => page.screenshot({ path: `${SHOTS}${name}.png` });
 
 const phone = { ...devices["iPhone 13"] };
@@ -74,6 +90,14 @@ try {
   const hostContext = await context({ viewport: { width: 1280, height: 800 } });
   const joinerContext = await context(phone);
   await joinerContext.addInitScript(() => {
+    window.__pcs = [];
+    const NativePC = window.RTCPeerConnection;
+    window.RTCPeerConnection = class extends NativePC {
+      constructor(...args) {
+        super(...args);
+        window.__pcs.push(this);
+      }
+    };
     window.__sentKinds = [];
     const addTrack = RTCPeerConnection.prototype.addTrack;
     RTCPeerConnection.prototype.addTrack = function (track, ...streams) {
@@ -115,6 +139,40 @@ try {
     "joiner receives an audio track from the host",
     (await audioTracks(joiner, '[data-role="host"] video')) === 1,
   );
+  check("joiner has no host mic or camera controls", (await joiner.getByTestId("host-mic-toggle").count()) === 0);
+  check("host's audio is audible to the joiner before muting", (await energyGainOver(joiner, 3000)) > 0);
+  await host.getByTestId("host-mic-toggle").click();
+  await joiner.locator('[data-role="host"][data-muted="true"]').waitFor({ timeout: TIMEOUT });
+  check("joiner sees the host's muted indicator", true);
+  check("host's mic button shows it is off", (await host.getByTestId("host-mic-toggle").textContent()) === "Mic off");
+  await host.locator('[data-self="true"][data-muted="true"]').waitFor({ timeout: TIMEOUT });
+  check("host sees their own muted indicator", true);
+  await shot(host, "06-host-muted-host-view");
+  await shot(joiner, "06-host-muted-joiner-view");
+  await new Promise((r) => setTimeout(r, 1000));
+  check("no host audio reaches the joiner while muted", (await energyGainOver(joiner, 3000)) === 0);
+  await host.getByTestId("host-mic-toggle").click();
+  await joiner.locator('[data-role="host"][data-muted="false"]').waitFor({ timeout: TIMEOUT });
+  check("muted indicator clears when the host unmutes", true);
+  check("host audio reaches the joiner again after unmuting", (await energyGainOver(joiner, 3000)) > 0);
+
+  await host.getByTestId("host-camera-toggle").click();
+  await joiner.locator('[data-role="host"][data-camera="false"]').waitFor({ timeout: TIMEOUT });
+  check("joiner sees the host's tile with an initial when the host's camera is off", true);
+  check(
+    "the host's tile carries the host's initial",
+    (await joiner.locator('[data-role="host"]').getAttribute("data-initial")) === "H",
+  );
+  await host.locator('[data-self="true"][data-camera="false"]').waitFor({ timeout: TIMEOUT });
+  await shot(host, "07-host-camera-off-host-view");
+  await shot(joiner, "07-host-camera-off-joiner-view");
+  await host.getByTestId("host-camera-toggle").click();
+  await joiner.locator('[data-role="host"][data-camera="true"]').waitFor({ timeout: TIMEOUT });
+  await playing(joiner, '[data-role="host"] video');
+  check("host's camera comes back on for the joiner and plays", true);
+  const box = await host.getByTestId("host-mic-toggle").boundingBox();
+  check("host controls meet the 44px touch target", box.height >= 44 && box.width >= 44);
+
   await host.locator('[data-tile="Ana"]').waitFor({ timeout: TIMEOUT });
   check("host sees a tile for the joiner", true);
   await shot(joiner, "02-joiner-joined");

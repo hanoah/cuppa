@@ -59,6 +59,8 @@ export class Session extends DurableObject {
     switch (message.type) {
       case "camera":
         return this.apply(socket, { type: "camera", id: self, on: message.on });
+      case "mute":
+        return this.apply(socket, { type: "mute", id: self, muted: message.muted });
       case "remove":
         return this.onRemove(socket, self, message.id);
       case "end":
@@ -77,7 +79,7 @@ export class Session extends DurableObject {
     const { id, name, role } = message;
     const result = transition(this.room, {
       type: "hello",
-      participant: { id, name, role, camera: role === "host" },
+      participant: { id, name, role, camera: role === "host", muted: false },
     });
     if (!result.ok) {
       send(socket, isRemoved(this.room, id) ? { type: "removed" } : { type: "error", message: result.error });

@@ -84,7 +84,7 @@ const enterSession = async (root: HTMLElement, sessionId: string, identity: Stub
   const tiles = new Tiles(identity.id);
   const status = el("p", { class: "status", "data-testid": "session-status" }, "Joined");
   const help = el("p", { class: "error", "data-testid": "camera-help" });
-  const camera = el("button", { class: "primary", "data-testid": "camera-toggle" }, "Turn camera on");
+  const camera = el("button", { class: "primary toggle", "data-testid": "camera-toggle" }, "Turn camera on");
   let local: MediaStream | null = null;
   let live: LiveSession;
 
