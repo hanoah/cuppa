@@ -1,6 +1,6 @@
 import { parsePalette, POSTER, type Palette } from "../shared/palette.ts";
 import { parseSessionTitle, type SessionTitle, type StubIdentity } from "../shared/protocol.ts";
-import { MAX_AHEAD_MS, startLabel, type Instant } from "../shared/schedule.ts";
+import { MAX_AHEAD_MS, startLabel, untilStart, type Instant } from "../shared/schedule.ts";
 import { el, mount } from "./dom.ts";
 import { Heading, topBar } from "./heading.ts";
 import { hostLink, saveHostKey } from "./hostKey.ts";
@@ -42,6 +42,7 @@ export const showHostSession = async (
   if (status?.phase === "live" && identity && sessionStorage.getItem(HOSTING_KEY) === sessionId)
     return resume(root, sessionId, identity, hostKey);
   const { title, hostName, palette, startsAt } = status ?? {};
+  if (status?.phase === "cancelled" && title && hostName && palette) return showCancelled(root, { title, hostName, palette });
   if ((status?.phase === "scheduled" || status?.phase === "missed") && title && hostName && palette && startsAt)
     return showPreLive(root, sessionId, hostKey, { title, hostName, palette, startsAt });
   otherwise();
@@ -179,13 +180,23 @@ const copyRow = (value: string, testId: string): HTMLElement => {
   return el("div", { class: "copy-row" }, field, copy);
 };
 
-/** A scheduled session before it goes live: where the host gets both links and starts it. */
+const RELATIVE_TICK_MS = 30_000;
+
+/** A scheduled session before it goes live: where the host gets both links, starts it, edits it or cancels it. */
 const showPreLive = (root: HTMLElement, sessionId: string, hostKey: string, plan: Plan): void => {
   history.replaceState(null, "", `/s/${sessionId}`);
   applyTheme(plan.palette);
   const heading = new Heading();
   heading.show({ title: plan.title, hostName: plan.hostName });
+  const relative = el("p", { class: "byline", "data-testid": "starts-in" }, untilStart(plan.startsAt, Date.now()));
+  const tick = setInterval(() => {
+    if (!relative.isConnected) return clearInterval(tick);
+    relative.textContent = untilStart(plan.startsAt, Date.now());
+  }, RELATIVE_TICK_MS);
   const goLive = el("button", { class: "primary", "data-testid": "go-live" }, "Go live");
+  const edit = el("button", { "data-testid": "edit-session" }, "Edit");
+  const cancel = el("button", { "data-testid": "cancel-session" }, "Cancel session");
+  const manage = el("div", { class: "row" }, edit, cancel);
   const error = el("p", { class: "error", "data-testid": "error" });
 
   goLive.addEventListener("click", async () => {
@@ -200,6 +211,27 @@ const showPreLive = (root: HTMLElement, sessionId: string, hostKey: string, plan
       error.textContent = describeMediaError(cause);
     }
   });
+  edit.addEventListener("click", () => showEditSchedule(root, sessionId, hostKey, plan));
+  cancel.addEventListener("click", () => {
+    const confirm = el("button", { class: "danger", "data-testid": "confirm-cancel" }, "Yes, cancel it");
+    const keep = el("button", { "data-testid": "keep-session" }, "Keep it");
+    const ask = el(
+      "div",
+      { class: "confirm", role: "alertdialog", "aria-labelledby": "cancel-question", "data-testid": "cancel-confirm" },
+      el("p", { id: "cancel-question" }, "Cancel this session? Anyone with the link will see it was cancelled."),
+      el("div", { class: "row" }, confirm, keep),
+    );
+    keep.addEventListener("click", () => ask.replaceWith(manage));
+    confirm.addEventListener("click", async () => {
+      confirm.disabled = true;
+      const problem = await changeSchedule(sessionId, "DELETE", { hostKey });
+      if (!problem) return showCancelled(root, plan);
+      confirm.disabled = false;
+      error.textContent = problem;
+    });
+    manage.replaceWith(ask);
+    keep.focus();
+  });
 
   mount(
     root,
@@ -209,6 +241,7 @@ const showPreLive = (root: HTMLElement, sessionId: string, hostKey: string, plan
       "section",
       { class: "panel", "data-testid": "pre-live" },
       el("p", { class: "status", "data-testid": "starts-at" }, `Starts ${startLabel(plan.startsAt)}`),
+      relative,
       el("div", { class: "field" }, el("span", { class: "legend" }, "Share this link"), copyRow(`${location.origin}/s/${sessionId}`, "share-link")),
       el(
         "div",
@@ -217,8 +250,92 @@ const showPreLive = (root: HTMLElement, sessionId: string, hostKey: string, plan
         copyRow(hostLink(sessionId, hostKey), "host-link"),
       ),
       goLive,
+      manage,
       error,
     ),
+  );
+};
+
+/** The schedule form again, filled in with the session as it stands. The share link does not change. */
+const showEditSchedule = (root: HTMLElement, sessionId: string, hostKey: string, plan: Plan): void => {
+  const title = el("input", { "data-testid": "title-input", maxlength: "60", value: plan.title });
+  const startsAt = el("input", {
+    type: "datetime-local",
+    "data-testid": "starts-at-input",
+    value: toLocalInput(plan.startsAt),
+    min: toLocalInput(Date.now()),
+    max: toLocalInput(Date.now() + MAX_AHEAD_MS),
+  });
+  const save = el("button", { class: "primary", "data-testid": "save-edit" }, "Save");
+  const back = el("button", { "data-testid": "back" }, "Back");
+  const error = el("p", { class: "error", "data-testid": "error" });
+  let palette: Palette | null = plan.palette;
+  const picker = palettePicker((chosen) => {
+    palette = chosen;
+    save.disabled = !chosen;
+  }, plan.palette);
+  for (const input of [title, startsAt]) input.addEventListener("input", () => (error.textContent = ""));
+
+  back.addEventListener("click", () => showPreLive(root, sessionId, hostKey, plan));
+  save.addEventListener("click", async () => {
+    const sessionTitle = parseSessionTitle(title.value);
+    if (!sessionTitle) {
+      error.textContent = "Name your session.";
+      return;
+    }
+    const at = new Date(startsAt.value).getTime();
+    if (!(at > Date.now())) {
+      error.textContent = "Pick a start time in the future.";
+      return;
+    }
+    if (!palette) return;
+    const next: Plan = { ...plan, title: sessionTitle, palette, startsAt: at as Instant };
+    save.disabled = true;
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const problem = await changeSchedule(sessionId, "PATCH", { hostKey, title: next.title, startsAt: next.startsAt, palette, timeZone });
+    save.disabled = false;
+    if (problem) error.textContent = problem;
+    else showPreLive(root, sessionId, hostKey, next);
+  });
+
+  mount(
+    root,
+    topBar(),
+    el("h1", {}, "Edit session"),
+    el(
+      "section",
+      { class: "panel", "data-testid": "edit-schedule" },
+      el("label", {}, "What's your session called?", title),
+      el("label", {}, "When does it start?", startsAt),
+      picker,
+      el("div", { class: "row" }, save, back),
+      error,
+    ),
+  );
+};
+
+/** Resolves to a problem to show, or "" once the session has the change. */
+const changeSchedule = async (sessionId: string, method: "PATCH" | "DELETE", body: object): Promise<string> => {
+  const reply = await fetch(`/api/session/${sessionId}/schedule`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!reply) return "Could not reach Cuppa. Try again.";
+  if (reply.ok) return "";
+  const { error } = (await reply.json().catch(() => ({}))) as { error?: string };
+  return `Could not ${method === "PATCH" ? "save" : "cancel"}: ${error ?? "something went wrong"}.`;
+};
+
+const showCancelled = (root: HTMLElement, { title, hostName, palette }: Omit<Plan, "startsAt">): void => {
+  applyTheme(palette);
+  const heading = new Heading();
+  heading.show({ title, hostName });
+  mount(
+    root,
+    topBar(),
+    heading.root,
+    el("section", { class: "panel" }, el("p", { class: "status", "data-testid": "session-status" }, "This session was cancelled.")),
   );
 };
 

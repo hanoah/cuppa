@@ -5,6 +5,7 @@ import {
   hashHostKey,
   isMissed,
   mintHostKey,
+  parseScheduleEdit,
   parseScheduleRequest,
   parseTimeZone,
   sameHash,
@@ -83,6 +84,23 @@ describe("start time text", () => {
     [-10 * 60 * 1000, "any minute now"],
   ])("says how long until a start %d ms away", (ahead, text) => {
     expect(untilStart((now + ahead) as Instant, now)).toBe(text);
+  });
+});
+
+describe("schedule edit parsing", () => {
+  it("accepts a new name, time and palette, and never a new host name", () => {
+    expect(parseScheduleEdit({ ...request({ title: "Monday focus" }), hostKey: "k" }, now)).toEqual({
+      ok: true,
+      value: { title: "Monday focus", palette: POSTER, startsAt: saturday, hostTimeZone: newYork },
+    });
+  });
+
+  it.each([
+    ["a past start", { startsAt: now - 1 }, "pick a time in the future"],
+    ["a start over 60 days ahead", { startsAt: now + 61 * DAY }, "pick a time at most 60 days ahead"],
+    ["an empty name", { title: " " }, "scheduling needs a session name of 1 to 60 characters"],
+  ])("rejects an edit with %s, like scheduling does", (_, overrides, error) => {
+    expect(parseScheduleEdit(request(overrides), now)).toEqual({ ok: false, error });
   });
 });
 

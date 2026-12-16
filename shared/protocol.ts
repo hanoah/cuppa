@@ -17,7 +17,7 @@ export type Participant = {
   connectionId: ConnectionId;
 };
 
-export type Phase = "waiting" | "scheduled" | "live" | "ended";
+export type Phase = "waiting" | "scheduled" | "cancelled" | "live" | "ended";
 
 /** Sign-in stub: a self-chosen name and a random id kept in browser storage. No authentication. */
 export type StubIdentity = { id: ParticipantId; name: string };

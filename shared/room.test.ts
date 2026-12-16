@@ -6,9 +6,9 @@ import {
   type ParticipantId,
   type SessionTitle,
 } from "./protocol.ts";
-import { initialRoom, isRemoved, restoredRoom, toRoster, transition, type Room, type RoomEvent } from "./room.ts";
+import { initialRoom, isRemoved, restoredRoom, toRoster, transition, WRONG_HOST_KEY, type Room, type RoomEvent } from "./room.ts";
 import { parseHex, POSTER, type Palette } from "./palette.ts";
-import type { Instant, Schedule, TimeZone } from "./schedule.ts";
+import type { Instant, Schedule, ScheduleEdit, TimeZone } from "./schedule.ts";
 
 const person = (id: string, role: Participant["role"]): Participant => ({
   id: id as ParticipantId,
@@ -158,7 +158,7 @@ describe("session name", () => {
   });
 
   it("carries the name into a fresh room seeded from storage", () => {
-    const stored = restoredRoom({ removed: [], title: sunday, schedule: null });
+    const stored = restoredRoom({ removed: [], title: sunday, schedule: null, cancelled: false });
     const room = run([{ type: "hello", participant: host, title: "Renamed" as SessionTitle, palette: POSTER }], stored);
     expect(toRoster(room).title).toBe("Sunday deep work");
   });
@@ -226,7 +226,7 @@ describe("removing a joiner", () => {
   });
 
   it("carries the block into a fresh room seeded from storage", () => {
-    const room = run([{ type: "hello", participant: host, title: sunday, palette: POSTER }], restoredRoom({ removed: [ana.id], title: null, schedule: null }));
+    const room = run([{ type: "hello", participant: host, title: sunday, palette: POSTER }], restoredRoom({ removed: [ana.id], title: null, schedule: null, cancelled: false }));
     expect(transition(room, { type: "hello", participant: ana }).ok).toBe(false);
   });
 });
@@ -279,14 +279,14 @@ describe("scheduled session", () => {
 
   it("rejects scheduling a session that is already scheduled, live, named or ended", () => {
     const ended = run([{ type: "end", by: host.id }], live());
-    const named = restoredRoom({ removed: [], title: sunday, schedule: null });
+    const named = restoredRoom({ removed: [], title: sunday, schedule: null, cancelled: false });
     for (const room of [scheduled(), live(), named, ended]) {
       expect(transition(room, { type: "schedule", schedule: plan }).ok).toBe(false);
     }
   });
 
   it("comes back scheduled from storage, still needing the key", () => {
-    const restored = restoredRoom({ removed: [ana.id], title: null, schedule: plan });
+    const restored = restoredRoom({ removed: [ana.id], title: null, schedule: plan, cancelled: false });
     expect(restored).toEqual({ phase: "scheduled", ...plan, removed: new Set([ana.id]) });
     expect(transition(restored, hostHello()).ok).toBe(false);
     expect(transition(restored, hostHello("right-hash")).ok).toBe(true);
@@ -294,6 +294,64 @@ describe("scheduled session", () => {
 
   it("sends no name or host in the roster before it goes live", () => {
     expect(toRoster(scheduled())).toEqual({ type: "roster", phase: "scheduled", joiners: [] });
+  });
+
+  const change: ScheduleEdit = {
+    title: "Monday focus" as SessionTitle,
+    palette: POSTER,
+    startsAt: Date.UTC(2026, 11, 21, 14, 0) as Instant,
+    hostTimeZone: "Europe/London" as TimeZone,
+  };
+  const edit = (hostKeyHash: string): RoomEvent => ({ type: "edit", hostKeyHash, edit: change });
+  const cancel = (hostKeyHash: string): RoomEvent => ({ type: "cancel", hostKeyHash });
+
+  it("edits the name, time and palette with the right key, keeping the host's name and key", () => {
+    expect(run([edit("right-hash")], scheduled())).toEqual({ phase: "scheduled", ...plan, ...change, removed: new Set() });
+  });
+
+  it("goes live with the edited name and palette", () => {
+    const roster = toRoster(run([edit("right-hash"), hostHello("right-hash")], scheduled()));
+    expect(roster.title).toBe(change.title);
+    expect(roster.palette).toEqual(POSTER);
+  });
+
+  it("cancels with the right key, and cancelling again changes nothing", () => {
+    const cancelled = run([cancel("right-hash")], scheduled());
+    expect(cancelled).toEqual({ phase: "cancelled", ...plan, removed: new Set() });
+    expect(transition(cancelled, cancel("right-hash"))).toEqual({ ok: true, value: cancelled });
+    expect(toRoster(cancelled)).toEqual({ type: "roster", phase: "cancelled", joiners: [] });
+  });
+
+  it.each([["edit", edit], ["cancel", cancel]])("refuses to %s with a wrong key", (_, event) => {
+    expect(transition(scheduled(), event("wrong-hash"))).toEqual({ ok: false, error: WRONG_HOST_KEY });
+    expect(transition(run([cancel("right-hash")], scheduled()), event("wrong-hash"))).toEqual({ ok: false, error: WRONG_HOST_KEY });
+  });
+
+  it("refuses to edit a cancelled session", () => {
+    expect(transition(run([cancel("right-hash")], scheduled()), edit("right-hash"))).toEqual({
+      ok: false,
+      error: "this session was cancelled",
+    });
+  });
+
+  it.each([["edit", edit], ["cancel", cancel]])("refuses to %s a session that is waiting, live or ended", (_, event) => {
+    const ended = run([{ type: "end", by: host.id }], live());
+    for (const room of [initialRoom, live(), ended]) {
+      expect(transition(room, event("right-hash"))).toEqual({ ok: false, error: "only a scheduled session can be changed" });
+    }
+  });
+
+  it("turns away everyone, host with the key included, once cancelled", () => {
+    const cancelled = run([cancel("right-hash")], scheduled());
+    for (const hello of [hostHello("right-hash"), { type: "hello", participant: ana } satisfies RoomEvent]) {
+      expect(transition(cancelled, hello)).toEqual({ ok: false, error: "this session was cancelled" });
+    }
+  });
+
+  it("comes back cancelled from storage", () => {
+    const restored = restoredRoom({ removed: [], title: null, schedule: plan, cancelled: true });
+    expect(restored).toEqual({ phase: "cancelled", ...plan, removed: new Set() });
+    expect(transition(restored, hostHello("right-hash")).ok).toBe(false);
   });
 });
 

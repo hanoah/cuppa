@@ -6,6 +6,7 @@ import { startLabel } from "../shared/schedule.ts";
 const SHOTS = new URL("../artifacts/", import.meta.url).pathname;
 const TIMEOUT = 20_000;
 const TITLE = "Saturday writing sprint";
+const EDITED = "Sunday reading hour";
 const HOST_ZONE = "America/New_York";
 const JOINER_ZONE = "Europe/London";
 
@@ -36,6 +37,14 @@ const helloReply = (sessionId, hello) =>
       socket.close();
     });
   });
+
+const changeSchedule = (sessionId, method, body) =>
+  fetch(`${BASE}/api/session/${sessionId}/schedule`, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+const localInput = (page, ms) =>
+  page.evaluate((at) => new Date(at - new Date(at).getTimezoneOffset() * 60_000).toISOString().slice(0, 16), ms);
+
+const background = (page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
 const status = async (sessionId) => (await fetch(`${BASE}/api/session/${sessionId}`)).json();
 
@@ -143,6 +152,49 @@ try {
   check(`a joiner hello before the start is refused (${joinEarly.message})`, joinEarly.message === "this session hasn't started");
   check("the session is still scheduled after the refusals", (await status(sessionId)).phase === "scheduled");
 
+  await host.getByTestId("pre-live").waitFor({ timeout: TIMEOUT });
+  check(`the host sees how long until it starts (${await text(host, "starts-in")})`, /^in [123] minutes?$/.test(await text(host, "starts-in")));
+  check("the host screen has Edit and Cancel session", (await host.getByTestId("edit-session").isVisible()) && (await host.getByTestId("cancel-session").isVisible()));
+  await shot(host, "edit-host-pre-live");
+  await host.getByTestId("edit-session").click();
+  check("Edit opens the form filled in with the session name", (await host.getByTestId("title-input").inputValue()) === TITLE);
+  check("Edit opens the form on the session's palette", (await host.getByTestId("palette-blush").getAttribute("aria-pressed")) === "true");
+  check("Edit opens the form on the session's start time", (await host.getByTestId("starts-at-input").inputValue()) === local);
+  await shot(host, "edit-form");
+  await host.getByTestId("back").click();
+  check("Back returns to the host screen unchanged", (await text(host, "session-title")) === TITLE);
+  await host.getByTestId("edit-session").click();
+  const editedAt = startsAt + 60 * 60_000;
+  await host.getByTestId("title-input").fill(EDITED);
+  await host.getByTestId("starts-at-input").fill(await localInput(host, editedAt));
+  await host.getByTestId("palette-oat").click();
+  await host.getByTestId("save-edit").click();
+  await host.getByTestId("pre-live").waitFor({ timeout: TIMEOUT });
+  check(`saving shows the new name to the host (${await text(host, "session-title")})`, (await text(host, "session-title")) === EDITED);
+  check(`saving shows the new start to the host (${await text(host, "starts-at")})`, (await text(host, "starts-at")) === `Starts ${startLabel(editedAt, HOST_ZONE)}`);
+  check("the share link stays the same after an edit", (await host.getByTestId("share-link").inputValue()) === link);
+
+  await joiner.getByTestId("session-title").getByText(EDITED).waitFor({ timeout: TIMEOUT });
+  check("the waiting joiner sees the new name without a reload", await joiner.evaluate(() => window.__sameDocument === true));
+  check(`the waiting joiner sees the new start in their zone (${await text(joiner, "session-status")})`, (await text(joiner, "session-status")) === `Starts ${startLabel(editedAt, JOINER_ZONE)}`);
+  await joiner.waitForFunction(() => getComputedStyle(document.body).backgroundColor === "rgb(230, 222, 203)", null, { timeout: TIMEOUT });
+  check("the waiting joiner sees the new colours", true);
+  const editedOg = await ogTitle(link);
+  check(`og:title has the new start ("${editedOg}")`, editedOg === `Body double with Hana · ${startLabel(editedAt, HOST_ZONE, { zone: true })}`);
+  const description = /<meta property="og:description" content="([^"]*)"/.exec(await (await fetch(link)).text())?.[1];
+  check(`og:description has the new name ("${description}")`, description?.startsWith(EDITED));
+
+  const change = { title: "Mine now", startsAt: editedAt, timeZone: HOST_ZONE, palette: { bg: "#F7C6D9", accent: "#E8508A" } };
+  for (const [label, body] of [["no key", change], ["a wrong key", { ...change, hostKey: "x".repeat(43) }]]) {
+    for (const method of ["PATCH", "DELETE"]) {
+      const reply = await changeSchedule(sessionId, method, body);
+      check(`${method} with ${label} is refused (HTTP ${reply.status})`, reply.status === 403);
+    }
+  }
+  const pastEdit = await changeSchedule(sessionId, "PATCH", { ...change, hostKey: key, startsAt: Date.now() - 60_000 });
+  check(`an edit to a past time is refused (HTTP ${pastEdit.status})`, pastEdit.status === 400);
+  check("the session keeps its edited name after the refusals", (await status(sessionId)).title === EDITED);
+
   const freshContext = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: HOST_ZONE });
   const fresh = await freshContext.newPage();
   await fresh.goto(privateLink);
@@ -161,7 +213,7 @@ try {
   await playing(host, '[data-self="true"] video');
   check("the host goes live from the scheduled session with their camera on", true);
   const liveStatus = await status(sessionId);
-  check(`the live session keeps the scheduled name (${liveStatus.title})`, liveStatus.phase === "live" && liveStatus.title === TITLE);
+  check(`the live session keeps the edited name (${liveStatus.title})`, liveStatus.phase === "live" && liveStatus.title === EDITED);
 
   await joiner.getByTestId("join").waitFor({ timeout: TIMEOUT });
   check("the waiting joiner gets Join without a reload", await joiner.evaluate(() => window.__sameDocument === true));
@@ -174,6 +226,59 @@ try {
   await host.getByTestId("end-session").click();
   await joiner.getByText("Session over").waitFor({ timeout: TIMEOUT });
   check("ending a scheduled session ends it for the joiner", true);
+  for (const method of ["PATCH", "DELETE"]) {
+    const reply = await changeSchedule(sessionId, method, { ...change, hostKey: key });
+    check(`${method} on an ended session is refused (HTTP ${reply.status})`, reply.status === 409);
+  }
+
+  const cancelId = `cancel-${Date.now()}`;
+  const scheduledReply = await fetch(`${BASE}/api/session/${cancelId}/schedule`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: TITLE, hostName: "Hana", palette: { bg: "#F7C6D9", accent: "#E8508A" }, startsAt: Date.now() + 2 * 86_400_000, timeZone: HOST_ZONE }),
+  });
+  const { hostKey: cancelKey } = await scheduledReply.json();
+  const cancelLink = `${BASE}/s/${cancelId}`;
+  const narrowContext = await browser.newContext({ ...phone, viewport: { width: 375, height: 667 } });
+  const narrow = await narrowContext.newPage();
+  narrow.on("pageerror", (error) => errors.push(error.message));
+  await narrow.goto(cancelLink);
+  await narrow.getByTestId("name-input").fill("Ana");
+  await narrow.getByTestId("continue").click();
+  await narrow.getByTestId("starts-in").getByText("in 2 days").waitFor({ timeout: TIMEOUT });
+  await narrow.evaluate(() => (window.__sameDocument = true));
+
+  await host.goto(`${cancelLink}#host=${cancelKey}`);
+  await host.getByTestId("pre-live").waitFor({ timeout: TIMEOUT });
+  check(`the host sees a session two days out as "in 2 days" (${await text(host, "starts-in")})`, (await text(host, "starts-in")) === "in 2 days");
+  await host.getByTestId("cancel-session").click();
+  check("Cancel session asks first", (await text(host, "cancel-confirm")).includes("Cancel this session? Anyone with the link will see it was cancelled."));
+  await shot(host, "cancel-confirm");
+  await host.getByTestId("keep-session").click();
+  check("Keep it leaves the session scheduled", (await host.getByTestId("cancel-session").isVisible()) && (await status(cancelId)).phase === "scheduled");
+  await host.getByTestId("cancel-session").click();
+  await host.getByTestId("confirm-cancel").click();
+  await host.getByText("This session was cancelled.").waitFor({ timeout: TIMEOUT });
+  check("the host sees the session was cancelled", (await text(host, "session-title")) === TITLE);
+  await shot(host, "cancel-host-cancelled");
+
+  await narrow.getByText("This session was cancelled.").waitFor({ timeout: TIMEOUT });
+  check("the waiting joiner sees the cancellation without a reload", await narrow.evaluate(() => window.__sameDocument === true));
+  check("a cancelled session has no Join and no countdown", (await narrow.getByTestId("join").count()) === 0 && !(await narrow.getByTestId("starts-in").isVisible()));
+  check(`the cancelled lobby keeps the session's colours (${await background(narrow)})`, (await background(narrow)) === "rgb(247, 198, 217)");
+  await shot(narrow, "cancel-joiner-375");
+  await narrowContext.close();
+
+  const cancelledStatus = await status(cancelId);
+  check(`status reports cancelled with the name, host and palette (${cancelledStatus.phase})`, cancelledStatus.phase === "cancelled" && cancelledStatus.title === TITLE && cancelledStatus.hostName === "Hana" && cancelledStatus.palette !== null);
+  const again2 = await changeSchedule(cancelId, "DELETE", { hostKey: cancelKey });
+  check(`cancelling twice is fine (HTTP ${again2.status})`, again2.status === 200);
+  const editCancelled = await changeSchedule(cancelId, "PATCH", { ...change, hostKey: cancelKey });
+  check(`editing a cancelled session is refused (HTTP ${editCancelled.status})`, editCancelled.status === 409);
+  const liveAfterCancel = await helloReply(cancelId, { type: "hello", id: "hana", name: "Hana", role: "host", title: TITLE, palette: { bg: "#F7C6D9", accent: "#E8508A" }, hostKey: cancelKey });
+  check(`going live on a cancelled session is refused (${liveAfterCancel.message})`, liveAfterCancel.message === "this session was cancelled");
+  const cancelledOg = await ogTitle(cancelLink);
+  check(`a cancelled session unfurls as the brand card ("${cancelledOg}")`, cancelledOg === "Cuppa · Live body doubling");
   check(`no page errors (${errors.join("; ")})`, errors.length === 0);
   console.log(`Saved schedule screenshots to ${SHOTS}`);
 } catch (error) {

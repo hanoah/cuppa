@@ -18,7 +18,7 @@ export const CARD_SIZE = { width: 1200, height: 630 } as const;
 export const cardPath = (id: string) => `/api/session/${id}/card.png`;
 
 export const previewOf = (id: string, status: SessionStatus | null): Preview => {
-  if (!status || status.phase === "ended" || status.phase === "missed") return { kind: "brand" };
+  if (!status || status.phase === "ended" || status.phase === "missed" || status.phase === "cancelled") return { kind: "brand" };
   if (!status.hostName || !status.title || !status.palette) return { kind: "brand" };
   const { startsAt, hostTimeZone } = status;
   return {

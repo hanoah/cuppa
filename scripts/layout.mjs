@@ -173,6 +173,16 @@ const smallScreens = async (browser, width) => {
   await host.goto(`${BASE}/s/${scheduledId}#host=${hostKey}`);
   await host.getByTestId("pre-live").waitFor({ timeout: TIMEOUT });
   await screen(host, width, "host pre-live");
+  await host.getByTestId("edit-session").click();
+  await screen(host, width, "host edit");
+  await host.getByTestId("back").click();
+  await host.getByTestId("cancel-session").click();
+  await screen(host, width, "host cancel confirm");
+  await host.getByTestId("confirm-cancel").click();
+  await host.getByText("This session was cancelled.").waitFor({ timeout: TIMEOUT });
+  await screen(host, width, "host cancelled");
+  await joiner.getByText("This session was cancelled.").waitFor({ timeout: TIMEOUT });
+  await screen(joiner, width, "lobby cancelled");
 
   await host.goto(BASE);
   await screen(host, width, "host start");

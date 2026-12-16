@@ -1,10 +1,11 @@
 import type { Palette } from "./palette.ts";
 import type { Participant, ParticipantId, Result, ServerMessage, SessionTitle } from "./protocol.ts";
-import { sameHash, type Schedule } from "./schedule.ts";
+import { sameHash, type Schedule, type ScheduleEdit } from "./schedule.ts";
 
 export type Room =
   | { phase: "waiting"; title: SessionTitle | null; removed: ReadonlySet<ParticipantId> }
   | ({ phase: "scheduled"; removed: ReadonlySet<ParticipantId> } & Schedule)
+  | ({ phase: "cancelled"; removed: ReadonlySet<ParticipantId> } & Schedule)
   | {
       phase: "live";
       title: SessionTitle;
@@ -17,6 +18,8 @@ export type Room =
 
 export type RoomEvent =
   | { type: "schedule"; schedule: Schedule }
+  | { type: "edit"; hostKeyHash: string; edit: ScheduleEdit }
+  | { type: "cancel"; hostKeyHash: string }
   | { type: "hello"; participant: Participant; title?: SessionTitle; palette?: Palette; hostKeyHash?: string }
   | { type: "camera"; id: ParticipantId; on: boolean }
   | { type: "mute"; id: ParticipantId; muted: boolean }
@@ -27,15 +30,22 @@ export type RoomEvent =
 const ok = (room: Room): Result<Room> => ({ ok: true, value: room });
 const reject = (error: string): Result<Room> => ({ ok: false, error });
 
-/** What a session keeps in storage, so a restarted object still knows its name, its schedule and who was removed. */
-export type StoredRoom = { removed: Iterable<ParticipantId>; title: SessionTitle | null; schedule: Schedule | null };
+export const WRONG_HOST_KEY = "only the host can change this session";
 
-export const restoredRoom = ({ removed, title, schedule }: StoredRoom): Room =>
+/** What a session keeps in storage, so a restarted object still knows its name, its schedule, whether it was cancelled and who was removed. */
+export type StoredRoom = {
+  removed: Iterable<ParticipantId>;
+  title: SessionTitle | null;
+  schedule: Schedule | null;
+  cancelled: boolean;
+};
+
+export const restoredRoom = ({ removed, title, schedule, cancelled }: StoredRoom): Room =>
   schedule
-    ? { phase: "scheduled", ...schedule, removed: new Set(removed) }
+    ? { phase: cancelled ? "cancelled" : "scheduled", ...schedule, removed: new Set(removed) }
     : { phase: "waiting", title, removed: new Set(removed) };
 
-export const initialRoom: Room = restoredRoom({ removed: [], title: null, schedule: null });
+export const initialRoom: Room = restoredRoom({ removed: [], title: null, schedule: null, cancelled: false });
 
 export const isRemoved = (room: Room, id: ParticipantId): boolean =>
   room.phase !== "ended" && room.removed.has(id);
@@ -44,6 +54,10 @@ export const transition = (room: Room, event: RoomEvent): Result<Room> => {
   switch (event.type) {
     case "schedule":
       return schedule(room, event.schedule);
+    case "edit":
+      return edit(room, event.hostKeyHash, event.edit);
+    case "cancel":
+      return cancel(room, event.hostKeyHash);
     case "hello":
       return hello(room, event);
     case "camera":
@@ -65,8 +79,22 @@ const schedule = (room: Room, plan: Schedule): Result<Room> =>
     ? ok({ phase: "scheduled", ...plan, removed: room.removed })
     : reject("this session is already scheduled or has gone live");
 
+const edit = (room: Room, hostKeyHash: string, change: ScheduleEdit): Result<Room> => {
+  if (room.phase !== "scheduled" && room.phase !== "cancelled") return reject("only a scheduled session can be changed");
+  if (!sameHash(hostKeyHash, room.hostKeyHash)) return reject(WRONG_HOST_KEY);
+  if (room.phase === "cancelled") return reject("this session was cancelled");
+  return ok({ ...room, ...change });
+};
+
+const cancel = (room: Room, hostKeyHash: string): Result<Room> => {
+  if (room.phase !== "scheduled" && room.phase !== "cancelled") return reject("only a scheduled session can be changed");
+  if (!sameHash(hostKeyHash, room.hostKeyHash)) return reject(WRONG_HOST_KEY);
+  return ok({ ...room, phase: "cancelled" });
+};
+
 const hello = (room: Room, { participant, title, palette, hostKeyHash }: Extract<RoomEvent, { type: "hello" }>): Result<Room> => {
   if (room.phase === "ended") return reject("this session has ended");
+  if (room.phase === "cancelled") return reject("this session was cancelled");
 
   if (room.phase === "scheduled") {
     if (participant.role !== "host") return reject("this session hasn't started");

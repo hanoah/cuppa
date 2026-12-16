@@ -18,6 +18,9 @@ export type Schedule = {
 
 export type ScheduleRequest = Omit<Schedule, "hostKeyHash">;
 
+/** What a host can change before the session starts; their name stays as scheduled. */
+export type ScheduleEdit = Omit<ScheduleRequest, "hostName">;
+
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -36,13 +39,11 @@ export const parseTimeZone = (value: unknown): TimeZone | null => {
 
 const fail = (error: string): Result<never> => ({ ok: false, error });
 
-export const parseScheduleRequest = (value: unknown, now: number): Result<ScheduleRequest> => {
+export const parseScheduleEdit = (value: unknown, now: number): Result<ScheduleEdit> => {
   if (typeof value !== "object" || value === null) return fail("schedule needs a JSON object");
   const raw = value as Record<string, unknown>;
   const title = parseSessionTitle(raw.title);
   if (!title) return fail("scheduling needs a session name of 1 to 60 characters");
-  const hostName = parseName(raw.hostName);
-  if (!hostName) return fail("scheduling needs your name, 1 to 40 characters");
   const palette = parsePalette(raw.palette);
   if (!palette.ok) return palette;
   const { startsAt } = raw;
@@ -51,7 +52,15 @@ export const parseScheduleRequest = (value: unknown, now: number): Result<Schedu
   if (startsAt > now + MAX_AHEAD_MS) return fail("pick a time at most 60 days ahead");
   const hostTimeZone = parseTimeZone(raw.timeZone);
   if (!hostTimeZone) return fail("schedule needs a valid time zone");
-  return { ok: true, value: { title, hostName, palette: palette.value, startsAt: startsAt as Instant, hostTimeZone } };
+  return { ok: true, value: { title, palette: palette.value, startsAt: startsAt as Instant, hostTimeZone } };
+};
+
+export const parseScheduleRequest = (value: unknown, now: number): Result<ScheduleRequest> => {
+  const edit = parseScheduleEdit(value, now);
+  if (!edit.ok) return edit;
+  const hostName = parseName((value as Record<string, unknown>).hostName);
+  if (!hostName) return fail("scheduling needs your name, 1 to 40 characters");
+  return { ok: true, value: { ...edit.value, hostName } };
 };
 
 export const isMissed = (startsAt: Instant, now: number): boolean => now > startsAt + MISSED_AFTER_MS;
