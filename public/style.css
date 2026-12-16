@@ -115,8 +115,33 @@ button:disabled {
   gap: 12px;
   width: 100%;
 }
-.top h1 {
+.top .mark {
   margin-right: auto;
+}
+.mark {
+  font: 900 15px/1 var(--heavy);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.heading {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+.heading[hidden] {
+  display: none;
+}
+.title {
+  margin: 0;
+  font: 900 clamp(28px, 6vw, 56px) / 1.02 var(--heavy);
+  letter-spacing: -1px;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+.byline {
+  margin: 0;
+  font: 700 14px/1.2 var(--mono);
+  text-transform: uppercase;
 }
 .status {
   font: 700 13px/1 var(--mono);

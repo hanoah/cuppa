@@ -2,6 +2,7 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export type ParticipantId = string & { readonly __brand: "ParticipantId" };
 export type ConnectionId = string & { readonly __brand: "ConnectionId" };
+export type SessionTitle = string & { readonly __brand: "SessionTitle" };
 export type Role = "host" | "joiner";
 
 export type Participant = {
@@ -28,7 +29,8 @@ export type SignalData =
     };
 
 export type ClientMessage =
-  | { type: "hello"; id: ParticipantId; name: string; role: Role }
+  | { type: "hello"; id: ParticipantId; name: string; role: "joiner" }
+  | { type: "hello"; id: ParticipantId; name: string; role: "host"; title: SessionTitle }
   | { type: "camera"; on: boolean }
   | { type: "mute"; muted: boolean }
   | { type: "signal"; to: ParticipantId; data: SignalData }
@@ -36,16 +38,17 @@ export type ClientMessage =
   | { type: "end" };
 
 export type ServerMessage =
-  | { type: "roster"; phase: Phase; host?: Participant; joiners: Participant[] }
+  | { type: "roster"; phase: Phase; title?: SessionTitle; host?: Participant; joiners: Participant[] }
   | { type: "signal"; from: ParticipantId; data: SignalData }
   | { type: "ended" }
   | { type: "removed" }
   | { type: "error"; message: string };
 
-export type SessionStatus = { phase: Phase; hostName: string | null };
+export type SessionStatus = { phase: Phase; title: SessionTitle | null; hostName: string | null; here: number };
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_NAME = 40;
+const MAX_TITLE = 60;
 const MAX_SDP = 100_000;
 
 export const parseParticipantId = (value: unknown): ParticipantId | null =>
@@ -55,6 +58,12 @@ export const parseName = (value: unknown): string | null => {
   if (typeof value !== "string") return null;
   const name = value.trim();
   return name.length >= 1 && name.length <= MAX_NAME ? name : null;
+};
+
+export const parseSessionTitle = (value: unknown): SessionTitle | null => {
+  if (typeof value !== "string") return null;
+  const title = value.trim();
+  return title.length >= 1 && title.length <= MAX_TITLE ? (title as SessionTitle) : null;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -95,8 +104,11 @@ export const parseClientMessage = (raw: unknown): Result<ClientMessage> => {
       const name = parseName(json.name);
       if (!id) return fail("hello needs a valid id");
       if (!name) return fail("hello needs a name of 1 to 40 characters");
-      if (json.role !== "host" && json.role !== "joiner") return fail("hello needs a role");
-      return { ok: true, value: { type: "hello", id, name, role: json.role } };
+      if (json.role === "joiner") return { ok: true, value: { type: "hello", id, name, role: "joiner" } };
+      if (json.role !== "host") return fail("hello needs a role");
+      const title = parseSessionTitle(json.title);
+      if (!title) return fail("going live needs a session name of 1 to 60 characters");
+      return { ok: true, value: { type: "hello", id, name, role: "host", title } };
     }
     case "camera":
       return typeof json.on === "boolean"

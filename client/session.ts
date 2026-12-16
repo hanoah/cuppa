@@ -1,15 +1,16 @@
 import { parseIceServers, STUN_ONLY, type IceServer } from "../shared/ice.ts";
-import type { ParticipantId, Role, ServerMessage, SessionStatus, StubIdentity } from "../shared/protocol.ts";
+import type { ParticipantId, ServerMessage, SessionStatus, SessionTitle, StubIdentity } from "../shared/protocol.ts";
+import type { Heading } from "./heading.ts";
 import { Mesh } from "./mesh.ts";
 import { connectSession, type SessionSocket } from "./socket.ts";
 import type { Tiles } from "./tiles.ts";
 
-export type SessionOptions = {
+export type SessionOptions = ({ role: "joiner" } | { role: "host"; title: SessionTitle }) & {
   sessionId: string;
   identity: StubIdentity;
-  role: Role;
   localStream: MediaStream | null;
   tiles: Tiles;
+  heading: Heading;
   onEnded: () => void;
   onRemoved?: () => void;
   onError: (message: string) => void;
@@ -34,7 +35,7 @@ const loadIceServers = (): Promise<IceServer[]> =>
     .then((servers) => servers ?? STUN_ONLY);
 
 export const startSession = async (options: SessionOptions): Promise<LiveSession> => {
-  const { sessionId, identity, role, tiles } = options;
+  const { sessionId, identity, tiles, heading } = options;
   let finished = false;
   let socket: SessionSocket;
 
@@ -65,6 +66,9 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
         const everyone = message.host ? [message.host, ...message.joiners] : message.joiners;
         tiles.update(everyone);
         mesh.sync(everyone);
+        if (message.title && message.host) {
+          heading.show({ title: message.title, hostName: message.host.name, here: everyone.length });
+        }
         return;
       }
       case "signal":
@@ -82,7 +86,12 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
   socket = await connectSession(sessionId, onMessage, () => {
     if (!finished) options.onError("Lost the connection to the session.");
   });
-  socket.send({ type: "hello", id: identity.id, name: identity.name, role });
+  const { id, name } = identity;
+  socket.send(
+    options.role === "host"
+      ? { type: "hello", id, name, role: "host", title: options.title }
+      : { type: "hello", id, name, role: "joiner" },
+  );
 
   return {
     setCamera: (stream) => {

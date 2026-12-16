@@ -1,5 +1,6 @@
 import type { StubIdentity } from "../shared/protocol.ts";
 import { el, mount } from "./dom.ts";
+import { Heading, topBar } from "./heading.ts";
 import { loadIdentity, signIn } from "./identity.ts";
 import { fetchStatus, startSession, type LiveSession } from "./session.ts";
 import { Tiles } from "./tiles.ts";
@@ -32,6 +33,7 @@ const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity)
   const status = el("p", { "data-testid": "session-status" });
   const join = el("button", { class: "primary", "data-testid": "join" }, "Join");
   const panel = el("section", { class: "panel" }, status);
+  const heading = new Heading();
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const refresh = async () => {
@@ -44,7 +46,10 @@ const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity)
       status.textContent = "This session isn't live.";
       join.remove();
     } else {
-      status.textContent = `Hosted by ${current.hostName}. Live now.`;
+      if (current.title && current.hostName) {
+        heading.show({ title: current.title, hostName: current.hostName, here: current.here });
+      }
+      status.textContent = "Live now.";
       if (!join.isConnected) panel.append(join);
     }
     timer = setTimeout(refresh, POLL_MS);
@@ -55,7 +60,7 @@ const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity)
     void enterSession(root, sessionId, identity);
   });
 
-  mount(root, el("h1", {}, "Cuppa"), panel);
+  mount(root, topBar(), heading.root, panel);
   void refresh();
 };
 
@@ -89,6 +94,7 @@ const showLeft = (root: HTMLElement, sessionId: string, identity: StubIdentity):
 
 const enterSession = async (root: HTMLElement, sessionId: string, identity: StubIdentity): Promise<void> => {
   const tiles = new Tiles(identity.id);
+  const heading = new Heading();
   const status = el("p", { class: "status", "data-testid": "session-status" }, "Joined");
   const help = el("p", { class: "error", "data-testid": "camera-help" });
   const camera = el("button", { class: "toggle", "data-testid": "camera-toggle", "aria-pressed": "false" }, "Cam off");
@@ -135,6 +141,7 @@ const enterSession = async (root: HTMLElement, sessionId: string, identity: Stub
       role: "joiner",
       localStream: null,
       tiles,
+      heading,
       onEnded: () => {
         stopLocal();
         showOver(root);
@@ -153,5 +160,5 @@ const enterSession = async (root: HTMLElement, sessionId: string, identity: Stub
   }
 
   tiles.strip.append(el("div", { class: "actions" }, el("div", {}, camera, leave)));
-  mount(root, el("header", { class: "top" }, el("h1", {}, "Cuppa"), status), help, tiles.root);
+  mount(root, topBar(status), heading.root, help, tiles.root);
 };

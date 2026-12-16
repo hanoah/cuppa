@@ -6,22 +6,27 @@ import {
   type ParticipantId,
   type ServerMessage,
   type SessionStatus,
+  type SessionTitle,
 } from "../shared/protocol.ts";
-import { isRemoved, roomWithRemoved, toRoster, transition, type Room, type RoomEvent } from "../shared/room.ts";
+import { initialRoom, isRemoved, restoredRoom, toRoster, transition, type Room, type RoomEvent } from "../shared/room.ts";
 
 const POLICY_VIOLATION = 1008;
 
 export class Session extends DurableObject {
-  private room: Room = roomWithRemoved([]);
+  private room: Room = initialRoom;
   private readonly sockets = new Map<ParticipantId, WebSocket>();
   private readonly identities = new WeakMap<WebSocket, ParticipantId>();
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
-    // Only `ended` and the removed ids are persisted: a live room needs open sockets, which keep the object in memory.
+    // Only `ended`, the name and the removed ids are persisted: a live room needs open sockets, which keep the object in memory.
     void ctx.blockConcurrencyWhile(async () => {
       if (await ctx.storage.get("ended")) this.room = { phase: "ended" };
-      else this.room = roomWithRemoved((await ctx.storage.get<ParticipantId[]>("removed")) ?? []);
+      else
+        this.room = restoredRoom({
+          removed: (await ctx.storage.get<ParticipantId[]>("removed")) ?? [],
+          title: (await ctx.storage.get<SessionTitle>("title")) ?? null,
+        });
     });
   }
 
@@ -36,9 +41,12 @@ export class Session extends DurableObject {
   }
 
   private status(): SessionStatus {
+    const live = this.room.phase === "live" ? this.room : null;
     return {
       phase: this.room.phase,
-      hostName: this.room.phase === "live" ? this.room.host.name : null,
+      title: live?.title ?? null,
+      hostName: live?.host.name ?? null,
+      here: live ? 1 + live.joiners.size : 0,
     };
   }
 
@@ -78,8 +86,10 @@ export class Session extends DurableObject {
   ): void {
     if (self) return send(socket, { type: "error", message: "already said hello" });
     const { id, name, role } = message;
+    const wasWaiting = this.room.phase === "waiting";
     const result = transition(this.room, {
       type: "hello",
+      title: role === "host" ? message.title : undefined,
       participant: {
         id,
         name,
@@ -102,6 +112,7 @@ export class Session extends DurableObject {
       previous.close(POLICY_VIOLATION, "replaced by a newer connection");
     }
     this.room = result.value;
+    if (wasWaiting && this.room.phase === "live") void this.ctx.storage.put("title", this.room.title);
     this.broadcastRoster();
   }
 

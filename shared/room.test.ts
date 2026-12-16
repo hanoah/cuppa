@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { parseClientMessage, type ConnectionId, type Participant, type ParticipantId } from "./protocol.ts";
-import { initialRoom, isRemoved, roomWithRemoved, toRoster, transition, type Room, type RoomEvent } from "./room.ts";
+import {
+  parseClientMessage,
+  type ConnectionId,
+  type Participant,
+  type ParticipantId,
+  type SessionTitle,
+} from "./protocol.ts";
+import { initialRoom, isRemoved, restoredRoom, toRoster, transition, type Room, type RoomEvent } from "./room.ts";
 
 const person = (id: string, role: Participant["role"]): Participant => ({
   id: id as ParticipantId,
@@ -13,6 +19,7 @@ const person = (id: string, role: Participant["role"]): Participant => ({
 const host = person("host", "host");
 const ana = person("ana", "joiner");
 const ben = person("ben", "joiner");
+const sunday = "Sunday deep work" as SessionTitle;
 
 const run = (events: RoomEvent[], from: Room = initialRoom): Room =>
   events.reduce((room, event) => {
@@ -21,7 +28,7 @@ const run = (events: RoomEvent[], from: Room = initialRoom): Room =>
     return result.value;
   }, from);
 
-const live = () => run([{ type: "hello", participant: host }]);
+const live = () => run([{ type: "hello", participant: host, title: sunday }]);
 
 describe("room transitions", () => {
   it("goes live on the first host hello", () => {
@@ -32,7 +39,7 @@ describe("room transitions", () => {
 
   it("lets joiners in once live and lists them in the roster", () => {
     const room = run([
-      { type: "hello", participant: host },
+      { type: "hello", participant: host, title: sunday },
       { type: "hello", participant: ana },
       { type: "hello", participant: ben },
     ]);
@@ -56,7 +63,7 @@ describe("room transitions", () => {
 
   it("turns a joiner camera on and off without touching others", () => {
     const joined = run([
-      { type: "hello", participant: host },
+      { type: "hello", participant: host, title: sunday },
       { type: "hello", participant: ana },
       { type: "hello", participant: ben },
     ]);
@@ -68,7 +75,7 @@ describe("room transitions", () => {
 
   it("removes a joiner who leaves", () => {
     const room = run([
-      { type: "hello", participant: host },
+      { type: "hello", participant: host, title: sunday },
       { type: "hello", participant: ana },
       { type: "leave", id: ana.id },
     ]);
@@ -102,7 +109,7 @@ describe("room transitions", () => {
 
   it("lists a reconnecting host under their new connection", () => {
     const back = { ...host, connectionId: "host-2" as ConnectionId, camera: true };
-    const room = run([{ type: "hello", participant: ana }, { type: "hello", participant: back }], live());
+    const room = run([{ type: "hello", participant: ana }, { type: "hello", participant: back, title: sunday }], live());
     expect(toRoster(room).host).toEqual(back);
     expect(toRoster(room).joiners).toEqual([ana]);
   });
@@ -115,8 +122,8 @@ describe("room transitions", () => {
 
   it("rejects a second host but lets the same host reconnect", () => {
     const rival = person("rival", "host");
-    expect(transition(live(), { type: "hello", participant: rival }).ok).toBe(false);
-    expect(transition(live(), { type: "hello", participant: host }).ok).toBe(true);
+    expect(transition(live(), { type: "hello", participant: rival, title: sunday }).ok).toBe(false);
+    expect(transition(live(), { type: "hello", participant: host, title: sunday }).ok).toBe(true);
   });
 
   it("rejects joiners before the session is live", () => {
@@ -126,8 +133,34 @@ describe("room transitions", () => {
   it("rejects every join after the session ended", () => {
     const ended = run([{ type: "end", by: host.id }], live());
     expect(transition(ended, { type: "hello", participant: ana }).ok).toBe(false);
-    expect(transition(ended, { type: "hello", participant: host }).ok).toBe(false);
+    expect(transition(ended, { type: "hello", participant: host, title: sunday }).ok).toBe(false);
     expect(transition(ended, { type: "end", by: host.id }).ok).toBe(false);
+  });
+});
+
+describe("session name", () => {
+  it("names the session on go-live and sends the name with the roster", () => {
+    expect(toRoster(live()).title).toBe("Sunday deep work");
+  });
+
+  it("rejects going live without a session name", () => {
+    expect(transition(initialRoom, { type: "hello", participant: host }).ok).toBe(false);
+  });
+
+  it("keeps the first name when the host reconnects", () => {
+    const room = run([{ type: "hello", participant: host, title: "Renamed" as SessionTitle }], live());
+    expect(toRoster(room).title).toBe("Sunday deep work");
+  });
+
+  it("carries the name into a fresh room seeded from storage", () => {
+    const stored = restoredRoom({ removed: [], title: sunday });
+    const room = run([{ type: "hello", participant: host, title: "Renamed" as SessionTitle }], stored);
+    expect(toRoster(room).title).toBe("Sunday deep work");
+  });
+
+  it("sends no name before the session is live or after it ends", () => {
+    expect(toRoster(initialRoom).title).toBeUndefined();
+    expect(toRoster(run([{ type: "end", by: host.id }], live())).title).toBeUndefined();
   });
 });
 
@@ -158,14 +191,14 @@ describe("removing a joiner", () => {
 
   it("keeps the block when the host reconnects", () => {
     const room = run(
-      [{ type: "remove", by: host.id, id: ana.id }, { type: "hello", participant: host }],
+      [{ type: "remove", by: host.id, id: ana.id }, { type: "hello", participant: host, title: sunday }],
       withAna(),
     );
     expect(isRemoved(room, ana.id)).toBe(true);
   });
 
   it("carries the block into a fresh room seeded from storage", () => {
-    const room = run([{ type: "hello", participant: host }], roomWithRemoved([ana.id]));
+    const room = run([{ type: "hello", participant: host, title: sunday }], restoredRoom({ removed: [ana.id], title: null }));
     expect(transition(room, { type: "hello", participant: ana }).ok).toBe(false);
   });
 });
@@ -181,13 +214,41 @@ describe("client message parsing", () => {
     });
   });
 
+  it("accepts a host hello with a trimmed session name", () => {
+    expect(parse({ type: "hello", id: "h", name: "Hana", role: "host", title: "  Sunday deep work " })).toEqual({
+      ok: true,
+      value: { type: "hello", id: "h", name: "Hana", role: "host", title: "Sunday deep work" },
+    });
+  });
+
+  it("accepts a session name of exactly 60 characters", () => {
+    const title = "x".repeat(60);
+    expect(parse({ type: "hello", id: "h", name: "Hana", role: "host", title })).toMatchObject({
+      ok: true,
+      value: { title },
+    });
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["empty", ""],
+    ["only spaces", "   "],
+    ["over 60 characters", "x".repeat(61)],
+    ["not a string", 42],
+  ])("rejects a host hello whose session name is %s", (_label, title) => {
+    expect(parse({ type: "hello", id: "h", name: "Hana", role: "host", title })).toEqual({
+      ok: false,
+      error: "going live needs a session name of 1 to 60 characters",
+    });
+  });
+
   it.each([
     ["not JSON", "{nope"],
     ["not an object", "[1]"],
     ["unknown type", { type: "shout" }],
-    ["hello without a name", { type: "hello", id: "a", name: " ", role: "host" }],
+    ["hello without a name", { type: "hello", id: "a", name: " ", role: "host", title: "T" }],
     ["hello with a bad role", { type: "hello", id: "a", name: "A", role: "admin" }],
-    ["hello with a bad id", { type: "hello", id: "a b", name: "A", role: "host" }],
+    ["hello with a bad id", { type: "hello", id: "a b", name: "A", role: "host", title: "T" }],
     ["camera without a boolean", { type: "camera", on: "yes" }],
     ["mute without a boolean", { type: "mute", muted: 1 }],
     ["remove without a target", { type: "remove" }],

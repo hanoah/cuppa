@@ -1,5 +1,6 @@
-import type { StubIdentity } from "../shared/protocol.ts";
+import { parseSessionTitle, type SessionTitle, type StubIdentity } from "../shared/protocol.ts";
 import { el, mount } from "./dom.ts";
+import { Heading, topBar } from "./heading.ts";
 import { loadIdentity, signIn } from "./identity.ts";
 import { fetchStatus, startSession, type LiveSession } from "./session.ts";
 import { Tiles } from "./tiles.ts";
@@ -15,13 +16,13 @@ export const showHost = (root: HTMLElement): void => {
 
 const resume = async (root: HTMLElement, sessionId: string, identity: StubIdentity): Promise<void> => {
   const status = await fetchStatus(sessionId).catch(() => null);
-  if (status?.phase !== "live") {
+  if (status?.phase !== "live" || !status.title) {
     sessionStorage.removeItem(HOSTING_KEY);
     return showGoLive(root);
   }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-    await goLiveWith(root, sessionId, identity, stream);
+    await goLiveWith(root, sessionId, identity, status.title, stream);
   } catch (cause) {
     sessionStorage.removeItem(HOSTING_KEY);
     showGoLive(root, describeMediaError(cause));
@@ -29,12 +30,18 @@ const resume = async (root: HTMLElement, sessionId: string, identity: StubIdenti
 };
 
 const showGoLive = (root: HTMLElement, problem = ""): void => {
+  const title = el("input", { "data-testid": "title-input", placeholder: "Sunday deep work", maxlength: "60" });
   const name = el("input", { "data-testid": "name-input", placeholder: "Your name", maxlength: "40" });
   name.value = loadIdentity()?.name ?? "";
   const error = el("p", { class: "error", "data-testid": "error" }, problem);
   const goLive = el("button", { class: "primary", "data-testid": "go-live" }, "Go live");
 
   goLive.addEventListener("click", async () => {
+    const sessionTitle = parseSessionTitle(title.value);
+    if (!sessionTitle) {
+      error.textContent = "Name your session to go live.";
+      return;
+    }
     const identity = signIn(name.value);
     if (!identity) {
       error.textContent = "Enter a name to go live.";
@@ -45,7 +52,7 @@ const showGoLive = (root: HTMLElement, problem = ""): void => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
       const sessionId = crypto.randomUUID();
-      await goLiveWith(root, sessionId, identity, stream);
+      await goLiveWith(root, sessionId, identity, sessionTitle, stream);
     } catch (cause) {
       goLive.disabled = false;
       error.textContent = describeMediaError(cause);
@@ -59,6 +66,7 @@ const showGoLive = (root: HTMLElement, problem = ""): void => {
       "section",
       { class: "panel" },
       el("p", {}, "Work alongside your people. Go live and share the link."),
+      el("label", {}, "What's your session called?", title),
       el("label", {}, "Your name", name),
       goLive,
       error,
@@ -70,11 +78,13 @@ const goLiveWith = async (
   root: HTMLElement,
   sessionId: string,
   identity: StubIdentity,
+  title: SessionTitle,
   stream: MediaStream,
 ): Promise<void> => {
   const link = `${location.origin}/s/${sessionId}`;
   let live: LiveSession;
   const tiles = new Tiles(identity.id, (id) => live.remove(id));
+  const heading = new Heading();
   const status = el("p", { class: "status", "data-testid": "session-status" }, "You're live");
   const shareLink = el("input", { readonly: "", value: link, "data-testid": "share-link" });
   const copy = el("button", { class: "primary", "data-testid": "copy-link" }, "Copy link");
@@ -93,8 +103,10 @@ const goLiveWith = async (
     sessionId,
     identity,
     role: "host",
+    title,
     localStream: stream,
     tiles,
+    heading,
     onEnded: () => {
       sessionStorage.removeItem(HOSTING_KEY);
       for (const track of stream.getTracks()) track.stop();
@@ -120,11 +132,7 @@ const goLiveWith = async (
   flip(camera, "video", "Cam", (on) => live.announceCamera(on));
   flip(mic, "audio", "Mic", (on) => live.announceMuted(!on));
 
-  mount(
-    root,
-    el("header", { class: "top" }, el("h1", {}, "Cuppa"), status),
-    tiles.root,
-  );
+  mount(root, topBar(status), heading.root, tiles.root);
 };
 
 const describeMediaError = (cause: unknown): string =>

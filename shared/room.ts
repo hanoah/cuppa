@@ -1,9 +1,10 @@
-import type { Participant, ParticipantId, Result, ServerMessage } from "./protocol.ts";
+import type { Participant, ParticipantId, Result, ServerMessage, SessionTitle } from "./protocol.ts";
 
 export type Room =
-  | { phase: "waiting"; removed: ReadonlySet<ParticipantId> }
+  | { phase: "waiting"; title: SessionTitle | null; removed: ReadonlySet<ParticipantId> }
   | {
       phase: "live";
+      title: SessionTitle;
       host: Participant;
       joiners: ReadonlyMap<ParticipantId, Participant>;
       removed: ReadonlySet<ParticipantId>;
@@ -11,7 +12,7 @@ export type Room =
   | { phase: "ended" };
 
 export type RoomEvent =
-  | { type: "hello"; participant: Participant }
+  | { type: "hello"; participant: Participant; title?: SessionTitle }
   | { type: "camera"; id: ParticipantId; on: boolean }
   | { type: "mute"; id: ParticipantId; muted: boolean }
   | { type: "leave"; id: ParticipantId }
@@ -21,12 +22,16 @@ export type RoomEvent =
 const ok = (room: Room): Result<Room> => ({ ok: true, value: room });
 const reject = (error: string): Result<Room> => ({ ok: false, error });
 
-export const roomWithRemoved = (removed: Iterable<ParticipantId>): Room => ({
+/** What a session keeps in storage, so a restarted object still knows its name and who was removed. */
+export type StoredRoom = { removed: Iterable<ParticipantId>; title: SessionTitle | null };
+
+export const restoredRoom = ({ removed, title }: StoredRoom): Room => ({
   phase: "waiting",
+  title,
   removed: new Set(removed),
 });
 
-export const initialRoom: Room = roomWithRemoved([]);
+export const initialRoom: Room = restoredRoom({ removed: [], title: null });
 
 export const isRemoved = (room: Room, id: ParticipantId): boolean =>
   room.phase !== "ended" && room.removed.has(id);
@@ -34,7 +39,7 @@ export const isRemoved = (room: Room, id: ParticipantId): boolean =>
 export const transition = (room: Room, event: RoomEvent): Result<Room> => {
   switch (event.type) {
     case "hello":
-      return hello(room, event.participant);
+      return hello(room, event.participant, event.title);
     case "camera":
       return camera(room, event.id, event.on);
     case "mute":
@@ -48,12 +53,15 @@ export const transition = (room: Room, event: RoomEvent): Result<Room> => {
   }
 };
 
-const hello = (room: Room, participant: Participant): Result<Room> => {
+const hello = (room: Room, participant: Participant, title: SessionTitle | undefined): Result<Room> => {
   if (room.phase === "ended") return reject("this session has ended");
 
   if (participant.role === "host") {
     if (room.phase === "waiting") {
-      return ok({ phase: "live", host: participant, joiners: new Map(), removed: room.removed });
+      // A name restored from storage wins, so a session keeps the name it went live with.
+      const named = room.title ?? title;
+      if (!named) return reject("going live needs a session name");
+      return ok({ phase: "live", title: named, host: participant, joiners: new Map(), removed: room.removed });
     }
     // The same id may re-say hello so a host can reconnect.
     return room.host.id === participant.id
@@ -106,5 +114,5 @@ const end = (room: Room, by: ParticipantId): Result<Room> => {
 
 export const toRoster = (room: Room): Extract<ServerMessage, { type: "roster" }> =>
   room.phase === "live"
-    ? { type: "roster", phase: "live", host: room.host, joiners: [...room.joiners.values()] }
+    ? { type: "roster", phase: "live", title: room.title, host: room.host, joiners: [...room.joiners.values()] }
     : { type: "roster", phase: room.phase, joiners: [] };
