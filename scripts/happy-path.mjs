@@ -71,6 +71,9 @@ const energyGainOver = async (page, ms) => {
   return (await inboundAudioEnergy(page)) - before;
 };
 
+const BLUSH_BG = "rgb(247, 198, 217)";
+const pageColour = (page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+
 const shot = (page, name) => page.screenshot({ path: `${SHOTS}${name}.png` });
 
 const appears = (locator) => locator.waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
@@ -140,6 +143,18 @@ try {
 
   await host.goto(BASE);
   await host.getByTestId("name-input").fill("Hana");
+  await host.getByTestId("palette-custom").click();
+  await host.getByTestId("custom-bg").fill("#777777");
+  await host.getByTestId("custom-accent").fill("#888888");
+  check("an unreadable custom pair shows a warning", /hard to read together/.test(await host.getByTestId("palette-warning").textContent()));
+  check("an unreadable custom pair disables Go live", await host.getByTestId("go-live").isDisabled());
+  await shot(host, "00-form-unreadable");
+  await host.getByTestId("custom-bg").fill("#1e2a3a");
+  await host.getByTestId("custom-accent").fill("#f2c14e");
+  check("a readable custom pair enables Go live", await host.getByTestId("go-live").isEnabled());
+  check(`the form previews the custom background (${await pageColour(host)})`, (await pageColour(host)) === "rgb(30, 42, 58)");
+  await shot(host, "00-form-custom");
+  await host.getByTestId("palette-blush").click();
   await host.getByTestId("go-live").click();
   await host.getByTestId("share-link").waitFor({ timeout: TIMEOUT });
   const link = await host.getByTestId("share-link").inputValue();
@@ -152,9 +167,11 @@ try {
   await joiner.goto(link);
   await joiner.getByText("Hosted by Hana. Live now.").waitFor({ timeout: TIMEOUT });
   check("joiner sees the host's name and that the session is live", true);
+  check(`joiner's lobby uses the host's Blush palette (${await pageColour(joiner)})`, (await pageColour(joiner)) === BLUSH_BG);
   await joiner.getByTestId("join").click();
   await playing(joiner, '[data-role="host"] video');
   check("joiner sees the host's video playing (videoWidth > 0)", true);
+  check(`joiner's live room uses the host's Blush palette (${await pageColour(joiner)})`, (await pageColour(joiner)) === BLUSH_BG);
   check(
     "joiner receives an audio track from the host",
     (await audioTracks(joiner, '[data-role="host"] video')) === 1,
@@ -225,6 +242,8 @@ try {
     await framesAdvanceWithin(joiner, '[data-role="host"] video', 10_000),
   );
   check("joiner still sees exactly one host", (await joiner.locator('[data-role="host"]').count()) === 1);
+  check(`host keeps the Blush palette after a refresh (${await pageColour(host)})`, (await pageColour(host)) === BLUSH_BG);
+  check(`joiner keeps the Blush palette after the host refreshes (${await pageColour(joiner)})`, (await pageColour(joiner)) === BLUSH_BG);
   const joinerStatus = await joiner.getByTestId("session-status").textContent();
   check(`joiner's status shows no error after the host refresh (${joinerStatus})`, joinerStatus === "Joined");
   const status = await (await fetch(`${BASE}/api/session/${link.split("/").pop()}`)).json();
@@ -283,6 +302,14 @@ try {
   check(`a joiner's remove request is rejected by the server (${reply})`, /only the host/.test(reply));
   attacker.close();
   check("the joiner they tried to remove is still in the session", (await host.locator('[data-tile="Ana"]').count()) === 1);
+
+  const greyHost = new WebSocket(`${BASE.replace(/^http/, "ws")}/api/session/grey-${Date.now()}/ws`);
+  const greyReply = new Promise((resolve) => greyHost.addEventListener("message", (event) => resolve(JSON.parse(String(event.data)))));
+  await new Promise((resolve) => greyHost.addEventListener("open", resolve));
+  greyHost.send(JSON.stringify({ type: "hello", id: "grey-host", name: "Gus", role: "host", palette: { bg: "#777777", accent: "#888888" } }));
+  const grey = await greyReply;
+  check(`the server rejects a host going live with an unreadable palette (${grey.message})`, grey.type === "error" && /hard to read/.test(grey.message));
+  greyHost.close();
 
   const removedContext = await browser.newContext(phone);
   const cy = await removedContext.newPage();

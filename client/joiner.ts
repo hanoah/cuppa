@@ -2,6 +2,7 @@ import type { StubIdentity } from "../shared/protocol.ts";
 import { el, mount } from "./dom.ts";
 import { loadIdentity, signIn } from "./identity.ts";
 import { fetchStatus, startSession, type LiveSession } from "./session.ts";
+import { applyTheme } from "./theme.ts";
 import { Tiles } from "./tiles.ts";
 
 const POLL_MS = 2000;
@@ -44,6 +45,7 @@ const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity)
       status.textContent = "This session isn't live.";
       join.remove();
     } else {
+      if (current.palette) applyTheme(current.palette);
       status.textContent = `Hosted by ${current.hostName}. Live now.`;
       if (!join.isConnected) panel.append(join);
     }

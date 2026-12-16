@@ -1,13 +1,14 @@
 import { parseIceServers, STUN_ONLY, type IceServer } from "../shared/ice.ts";
-import type { ParticipantId, Role, ServerMessage, SessionStatus, StubIdentity } from "../shared/protocol.ts";
+import type { Palette } from "../shared/palette.ts";
+import type { ParticipantId, ServerMessage, SessionStatus, StubIdentity } from "../shared/protocol.ts";
 import { Mesh } from "./mesh.ts";
 import { connectSession, type SessionSocket } from "./socket.ts";
+import { applyTheme } from "./theme.ts";
 import type { Tiles } from "./tiles.ts";
 
-export type SessionOptions = {
+export type SessionOptions = ({ role: "host"; palette: Palette } | { role: "joiner" }) & {
   sessionId: string;
   identity: StubIdentity;
-  role: Role;
   localStream: MediaStream | null;
   tiles: Tiles;
   onEnded: () => void;
@@ -34,7 +35,7 @@ const loadIceServers = (): Promise<IceServer[]> =>
     .then((servers) => servers ?? STUN_ONLY);
 
 export const startSession = async (options: SessionOptions): Promise<LiveSession> => {
-  const { sessionId, identity, role, tiles } = options;
+  const { sessionId, identity, tiles } = options;
   let finished = false;
   let socket: SessionSocket;
 
@@ -62,6 +63,7 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
   const onMessage = (message: ServerMessage) => {
     switch (message.type) {
       case "roster": {
+        if (message.palette) applyTheme(message.palette);
         const everyone = message.host ? [message.host, ...message.joiners] : message.joiners;
         tiles.update(everyone);
         mesh.sync(everyone);
@@ -82,7 +84,12 @@ export const startSession = async (options: SessionOptions): Promise<LiveSession
   socket = await connectSession(sessionId, onMessage, () => {
     if (!finished) options.onError("Lost the connection to the session.");
   });
-  socket.send({ type: "hello", id: identity.id, name: identity.name, role });
+  const { id, name } = identity;
+  socket.send(
+    options.role === "host"
+      ? { type: "hello", id, name, role: "host", palette: options.palette }
+      : { type: "hello", id, name, role: "joiner" },
+  );
 
   return {
     setCamera: (stream) => {

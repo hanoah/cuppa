@@ -1,10 +1,22 @@
+import { parsePalette, POSTER, type Palette } from "../shared/palette.ts";
 import type { StubIdentity } from "../shared/protocol.ts";
 import { el, mount } from "./dom.ts";
 import { loadIdentity, signIn } from "./identity.ts";
 import { fetchStatus, startSession, type LiveSession } from "./session.ts";
+import { palettePicker } from "./theme.ts";
 import { Tiles } from "./tiles.ts";
 
 const HOSTING_KEY = "cuppa.hosting";
+const PALETTE_KEY = "cuppa.palette";
+
+const savedPalette = (): Palette => {
+  try {
+    const parsed = parsePalette(JSON.parse(sessionStorage.getItem(PALETTE_KEY) ?? "null"));
+    return parsed.ok ? parsed.value : POSTER;
+  } catch {
+    return POSTER;
+  }
+};
 
 export const showHost = (root: HTMLElement): void => {
   const hosting = sessionStorage.getItem(HOSTING_KEY);
@@ -21,7 +33,7 @@ const resume = async (root: HTMLElement, sessionId: string, identity: StubIdenti
   }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-    await goLiveWith(root, sessionId, identity, stream);
+    await goLiveWith(root, sessionId, identity, savedPalette(), stream);
   } catch (cause) {
     sessionStorage.removeItem(HOSTING_KEY);
     showGoLive(root, describeMediaError(cause));
@@ -33,8 +45,15 @@ const showGoLive = (root: HTMLElement, problem = ""): void => {
   name.value = loadIdentity()?.name ?? "";
   const error = el("p", { class: "error", "data-testid": "error" }, problem);
   const goLive = el("button", { class: "primary", "data-testid": "go-live" }, "Go live");
+  let palette: Palette | null = POSTER;
+  const picker = palettePicker((chosen) => {
+    palette = chosen;
+    goLive.disabled = !chosen;
+  });
 
   goLive.addEventListener("click", async () => {
+    if (!palette) return;
+    const chosen = palette;
     const identity = signIn(name.value);
     if (!identity) {
       error.textContent = "Enter a name to go live.";
@@ -45,7 +64,7 @@ const showGoLive = (root: HTMLElement, problem = ""): void => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
       const sessionId = crypto.randomUUID();
-      await goLiveWith(root, sessionId, identity, stream);
+      await goLiveWith(root, sessionId, identity, chosen, stream);
     } catch (cause) {
       goLive.disabled = false;
       error.textContent = describeMediaError(cause);
@@ -60,6 +79,7 @@ const showGoLive = (root: HTMLElement, problem = ""): void => {
       { class: "panel" },
       el("p", {}, "Work alongside your people. Go live and share the link."),
       el("label", {}, "Your name", name),
+      picker,
       goLive,
       error,
     ),
@@ -70,6 +90,7 @@ const goLiveWith = async (
   root: HTMLElement,
   sessionId: string,
   identity: StubIdentity,
+  palette: Palette,
   stream: MediaStream,
 ): Promise<void> => {
   const link = `${location.origin}/s/${sessionId}`;
@@ -93,6 +114,7 @@ const goLiveWith = async (
     sessionId,
     identity,
     role: "host",
+    palette,
     localStream: stream,
     tiles,
     onEnded: () => {
@@ -107,6 +129,7 @@ const goLiveWith = async (
     },
   });
   sessionStorage.setItem(HOSTING_KEY, sessionId);
+  sessionStorage.setItem(PALETTE_KEY, JSON.stringify(palette));
   end.addEventListener("click", () => live.end());
 
   const flip = (button: HTMLElement, kind: MediaStreamTrack["kind"], label: string, announce: (on: boolean) => void) =>

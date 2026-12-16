@@ -1,8 +1,10 @@
 :root {
-  --green: #00a446;
-  --cream: #ffeea4;
-  --blue: #8ebbda;
+  --bg: #8ebbda;
+  --accent: #00a446;
+  --panel: #ffeea4;
+  --second: #8ebbda;
   --ink: #111111;
+  --on-accent: #111111;
   --heavy: "Arial Black", "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   --border: 3px solid var(--ink);
@@ -15,7 +17,7 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--blue);
+  background: var(--bg);
 }
 main {
   --pad: 24px;
@@ -51,7 +53,7 @@ button {
   padding: 10px 14px;
 }
 input {
-  background: var(--cream);
+  background: var(--panel);
   font: 14px var(--mono);
 }
 input::placeholder {
@@ -59,7 +61,7 @@ input::placeholder {
   opacity: 0.7;
 }
 button {
-  background: var(--cream);
+  background: var(--panel);
   box-shadow: 4px 4px 0 var(--ink);
   font: 13px var(--heavy);
   text-transform: uppercase;
@@ -75,11 +77,62 @@ button:disabled {
   outline-offset: 3px;
 }
 .primary {
-  background: var(--green);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .danger {
   background: var(--ink);
-  color: var(--cream);
+  color: var(--panel);
+}
+.palette {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+.legend {
+  font: 700 13px/1.2 var(--mono);
+  text-transform: uppercase;
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 10px;
+}
+.swatch {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px 6px;
+  box-shadow: 3px 3px 0 var(--ink);
+  font-size: 12px;
+}
+.swatch[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--panel);
+}
+.chips {
+  display: flex;
+  border: 2px solid var(--ink);
+}
+.swatch[aria-pressed="true"] .chips {
+  border-color: var(--panel);
+}
+.chips i {
+  width: 14px;
+  height: 18px;
+}
+.custom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.custom[hidden] {
+  display: none;
+}
+.custom input {
+  width: 100%;
+  padding: 4px;
+  background: var(--panel);
 }
 .row {
   display: flex;
@@ -92,7 +145,7 @@ button:disabled {
 }
 .error {
   padding: 8px 12px;
-  background: var(--cream);
+  background: var(--panel);
   border: var(--border);
   font-weight: 700;
 }
@@ -130,10 +183,10 @@ button:disabled {
   margin-right: 6px;
   border: 2px solid var(--ink);
   border-radius: 50%;
-  background: var(--green);
+  background: var(--accent);
 }
 .panel {
-  background: var(--cream);
+  background: var(--panel);
   border: var(--border);
   box-shadow: 6px 6px 0 var(--ink);
   padding: 16px;
@@ -176,7 +229,7 @@ button:disabled {
   align-items: center;
   gap: 12px;
   padding: 8px;
-  background: var(--cream);
+  background: var(--panel);
   border: var(--border);
   box-shadow: 5px 5px 0 var(--ink);
 }
@@ -210,13 +263,13 @@ button:disabled {
 .tile {
   position: relative;
   aspect-ratio: 4 / 3;
-  background: var(--cream);
+  background: var(--panel);
   border: var(--border);
   overflow: hidden;
 }
 .stage > .tile {
   aspect-ratio: 16 / 10;
-  background: var(--green);
+  background: var(--accent);
   box-shadow: 8px 8px 0 var(--ink);
 }
 .tile video {
@@ -240,7 +293,7 @@ button:disabled {
   place-items: center;
   border: var(--border);
   border-radius: 50%;
-  background: var(--blue);
+  background: var(--second);
   font: 900 clamp(16px, 3vw, 30px) var(--heavy);
 }
 .tile .label {
@@ -250,7 +303,7 @@ button:disabled {
   max-width: calc(100% - 16px);
   padding: 3px 8px;
   background: var(--ink);
-  color: var(--cream);
+  color: var(--panel);
   font-size: 14px;
   font-weight: 700;
   white-space: nowrap;
@@ -268,7 +321,7 @@ button:disabled {
     gap: 10px;
     margin: 0 calc(-1 * var(--pad));
     padding: 8px var(--pad);
-    background: var(--blue);
+    background: var(--bg);
   }
   .stage > .tile {
     aspect-ratio: 16 / 9;
@@ -304,7 +357,7 @@ button:disabled {
 }
 .toggle[aria-pressed="false"] {
   background: var(--ink);
-  color: var(--cream);
+  color: var(--panel);
 }
 .tile[data-muted="true"]::after {
   content: "Muted";
@@ -313,7 +366,7 @@ button:disabled {
   right: 8px;
   padding: 3px 8px;
   background: var(--ink);
-  color: var(--cream);
+  color: var(--panel);
   font: 700 13px/1.2 var(--mono);
   text-transform: uppercase;
 }
@@ -324,7 +377,7 @@ button:disabled {
   max-width: calc(100% - 16px);
   min-height: 44px;
   padding: 6px 10px;
-  background: var(--cream);
+  background: var(--panel);
   font-size: 12px;
   opacity: 0;
   pointer-events: none;
@@ -342,5 +395,5 @@ button:disabled {
 }
 .tile .remove[data-armed] {
   background: var(--ink);
-  color: var(--cream);
+  color: var(--panel);
 }

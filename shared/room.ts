@@ -1,3 +1,4 @@
+import type { Palette } from "./palette.ts";
 import type { Participant, ParticipantId, Result, ServerMessage } from "./protocol.ts";
 
 export type Room =
@@ -5,13 +6,14 @@ export type Room =
   | {
       phase: "live";
       host: Participant;
+      palette: Palette;
       joiners: ReadonlyMap<ParticipantId, Participant>;
       removed: ReadonlySet<ParticipantId>;
     }
   | { phase: "ended" };
 
 export type RoomEvent =
-  | { type: "hello"; participant: Participant }
+  | { type: "hello"; participant: Participant; palette?: Palette }
   | { type: "camera"; id: ParticipantId; on: boolean }
   | { type: "mute"; id: ParticipantId; muted: boolean }
   | { type: "leave"; id: ParticipantId }
@@ -34,7 +36,7 @@ export const isRemoved = (room: Room, id: ParticipantId): boolean =>
 export const transition = (room: Room, event: RoomEvent): Result<Room> => {
   switch (event.type) {
     case "hello":
-      return hello(room, event.participant);
+      return hello(room, event.participant, event.palette);
     case "camera":
       return camera(room, event.id, event.on);
     case "mute":
@@ -48,14 +50,15 @@ export const transition = (room: Room, event: RoomEvent): Result<Room> => {
   }
 };
 
-const hello = (room: Room, participant: Participant): Result<Room> => {
+const hello = (room: Room, participant: Participant, palette?: Palette): Result<Room> => {
   if (room.phase === "ended") return reject("this session has ended");
 
   if (participant.role === "host") {
     if (room.phase === "waiting") {
-      return ok({ phase: "live", host: participant, joiners: new Map(), removed: room.removed });
+      if (!palette) return reject("going live needs a palette");
+      return ok({ phase: "live", host: participant, palette, joiners: new Map(), removed: room.removed });
     }
-    // The same id may re-say hello so a host can reconnect.
+    // The same id may re-say hello so a host can reconnect; the session keeps the palette it went live with.
     return room.host.id === participant.id
       ? ok({ ...room, host: participant })
       : reject("this session already has a host");
@@ -106,5 +109,5 @@ const end = (room: Room, by: ParticipantId): Result<Room> => {
 
 export const toRoster = (room: Room): Extract<ServerMessage, { type: "roster" }> =>
   room.phase === "live"
-    ? { type: "roster", phase: "live", host: room.host, joiners: [...room.joiners.values()] }
+    ? { type: "roster", phase: "live", host: room.host, palette: room.palette, joiners: [...room.joiners.values()] }
     : { type: "roster", phase: room.phase, joiners: [] };
