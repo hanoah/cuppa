@@ -9,6 +9,7 @@ import {
   type SessionTitle,
 } from "../shared/protocol.ts";
 import { initialRoom, isRemoved, restoredRoom, toRoster, transition, type Room, type RoomEvent } from "../shared/room.ts";
+import { hashHostKey, isMissed, mintHostKey, parseScheduleRequest, type Schedule } from "../shared/schedule.ts";
 import {
   observe,
   parsePlace,
@@ -33,7 +34,7 @@ export class Session extends DurableObject {
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
-    // Only `ended`, the name, the removed ids and the tally are persisted: a live room needs open sockets, which keep the object in memory.
+    // Only `ended`, the name, the schedule, the removed ids and the tally are persisted: a live room needs open sockets, which keep the object in memory.
     void ctx.blockConcurrencyWhile(async () => {
       this.tally = (await ctx.storage.get<Tally>("tally")) ?? null;
       if (await ctx.storage.get("ended")) this.room = { phase: "ended" };
@@ -41,6 +42,7 @@ export class Session extends DurableObject {
         this.room = restoredRoom({
           removed: (await ctx.storage.get<ParticipantId[]>("removed")) ?? [],
           title: (await ctx.storage.get<SessionTitle>("title")) ?? null,
+          schedule: (await ctx.storage.get<Schedule>("schedule")) ?? null,
         });
     });
   }
@@ -54,17 +56,38 @@ export class Session extends DurableObject {
       this.accept(server);
       return new Response(null, { status: 101, webSocket: client });
     }
+    if (request.method === "POST" && new URL(request.url).pathname.endsWith("/schedule")) return this.schedule(request);
     return Response.json(this.status());
   }
 
+  /** Answers with the host key once; only its hash is kept. */
+  private async schedule(request: Request): Promise<Response> {
+    const body: unknown = await request.json().catch(() => null);
+    const parsed = parseScheduleRequest(body, Date.now());
+    if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
+    const hostKey = mintHostKey();
+    const schedule: Schedule = { ...parsed.value, hostKeyHash: await hashHostKey(hostKey) };
+    const result = transition(this.room, { type: "schedule", schedule });
+    if (!result.ok) return Response.json({ error: result.error }, { status: 409 });
+    this.room = result.value;
+    await this.ctx.storage.put("schedule", schedule);
+    return Response.json({ hostKey });
+  }
+
   private status(): SessionStatus {
-    const live = this.room.phase === "live" ? this.room : null;
+    const room = this.room;
+    const live = room.phase === "live" ? room : null;
+    const scheduled = room.phase === "scheduled" ? room : null;
+    // A tally exists once the session has gone live, so a restored schedule with one is not missed.
+    const missed = scheduled !== null && this.tally === null && isMissed(scheduled.startsAt, Date.now());
     return {
-      phase: this.room.phase,
-      title: live?.title ?? null,
-      hostName: live?.host.name ?? null,
+      phase: missed ? "missed" : room.phase,
+      title: live?.title ?? scheduled?.title ?? null,
+      hostName: live?.host.name ?? scheduled?.hostName ?? null,
       here: live ? 1 + live.joiners.size : 0,
-      palette: live?.palette ?? null,
+      palette: live?.palette ?? scheduled?.palette ?? null,
+      startsAt: scheduled?.startsAt ?? null,
+      hostTimeZone: scheduled?.hostTimeZone ?? null,
     };
   }
 
@@ -80,7 +103,7 @@ export class Session extends DurableObject {
     const message = parsed.value;
     const self = this.identities.get(socket);
 
-    if (message.type === "hello") return this.onHello(socket, self, message);
+    if (message.type === "hello") return void this.onHello(socket, self, message);
     if (!self) return send(socket, { type: "error", message: "say hello first" });
 
     switch (message.type) {
@@ -97,18 +120,22 @@ export class Session extends DurableObject {
     }
   }
 
-  private onHello(
+  private async onHello(
     socket: WebSocket,
     self: ParticipantId | undefined,
     message: Extract<ClientMessage, { type: "hello" }>,
-  ): void {
+  ): Promise<void> {
     if (self) return send(socket, { type: "error", message: "already said hello" });
+    const hostKeyHash = message.role === "host" && message.hostKey ? await hashHostKey(message.hostKey) : undefined;
+    // Hashing yields, so the room and this socket's identity are read only after it.
+    if (this.identities.has(socket)) return send(socket, { type: "error", message: "already said hello" });
     const { id, name, role } = message;
-    const wasWaiting = this.room.phase === "waiting";
+    const wasLive = this.room.phase === "live";
     const result = transition(this.room, {
       type: "hello",
       title: message.role === "host" ? message.title : undefined,
       palette: message.role === "host" ? message.palette : undefined,
+      hostKeyHash,
       participant: {
         id,
         name,
@@ -130,7 +157,7 @@ export class Session extends DurableObject {
       this.identities.delete(previous);
       previous.close(POLICY_VIOLATION, "replaced by a newer connection");
     }
-    if (wasWaiting && result.value.phase === "live") {
+    if (!wasLive && result.value.phase === "live") {
       void this.ctx.storage.put("title", result.value.title);
       this.tally ??= startTally(this.sessionId, result.value, new Date().toISOString(), this.places.get(socket) ?? parsePlace(null));
     }

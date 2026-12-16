@@ -422,3 +422,41 @@ button:disabled {
   background: var(--ink);
   color: var(--panel);
 }
+label[hidden] {
+  display: none;
+}
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+}
+.modes button {
+  padding: 8px 10px;
+  box-shadow: 3px 3px 0 var(--ink);
+  font-size: 12px;
+}
+.modes button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--panel);
+}
+/* A width of its own, because a fit-content panel would otherwise grow to the link inputs' intrinsic size and scroll sideways on a phone. */
+.field {
+  display: grid;
+  gap: 6px;
+  width: min(440px, calc(100vw - 2 * var(--pad) - 38px));
+}
+.copy-row {
+  display: flex;
+  gap: 8px;
+}
+.copy-row input {
+  flex: 1 1 0;
+  width: 0;
+}
+.copy-row button {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  box-shadow: 3px 3px 0 var(--ink);
+  white-space: nowrap;
+}

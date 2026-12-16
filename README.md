@@ -15,6 +15,7 @@ Other commands:
 
 - `npm test` runs the unit tests for the room state machine and message parsing.
 - `npm run happy-path` drives the whole flow in Chromium (a desktop host and a phone-sized joiner, with fake camera and microphone), prints each assertion and saves screenshots to `artifacts/`. It starts `wrangler dev` if nothing is listening on port 8787.
+- `npm run schedule` drives a scheduled session the same way: the host schedules it, an early joiner waits, a stranger without the host key is refused, and the host goes live.
 - `npm run typecheck` checks the Worker and the client.
 
 Phones need HTTPS for the camera, so `localhost` will not work from a phone. Use a tunnel such as `cloudflared tunnel --url http://localhost:8787` and open the `https://` address it prints.

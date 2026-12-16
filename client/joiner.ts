@@ -1,4 +1,5 @@
-import type { StubIdentity } from "../shared/protocol.ts";
+import type { SessionStatus, StubIdentity } from "../shared/protocol.ts";
+import { startLabel, untilStart } from "../shared/schedule.ts";
 import { el, mount } from "./dom.ts";
 import { Heading, topBar } from "./heading.ts";
 import { loadIdentity, signIn } from "./identity.ts";
@@ -32,8 +33,9 @@ const askName = (root: HTMLElement, sessionId: string): void => {
 
 const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity): void => {
   const status = el("p", { "data-testid": "session-status" });
+  const countdown = el("p", { class: "byline", "data-testid": "starts-in", hidden: "" });
   const join = el("button", { class: "primary", "data-testid": "join" }, "Join");
-  const panel = el("section", { class: "panel" }, status);
+  const panel = el("section", { class: "panel" }, status, countdown);
   const heading = new Heading();
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -43,16 +45,18 @@ const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity)
       status.textContent = "Could not reach Cuppa. Retrying.";
     } else if (current.phase === "ended") {
       return showOver(root);
-    } else if (current.phase === "waiting") {
-      status.textContent = "This session isn't live.";
-      join.remove();
     } else {
+      const isLive = current.phase === "live";
       if (current.palette) applyTheme(current.palette);
       if (current.title && current.hostName) {
-        heading.show({ title: current.title, hostName: current.hostName, here: current.here });
+        heading.show({ title: current.title, hostName: current.hostName, here: isLive ? current.here : undefined });
       }
-      status.textContent = "Live now.";
-      if (!join.isConnected) panel.append(join);
+      status.textContent = lobbyLine(current);
+      const startsAt = current.phase === "scheduled" ? current.startsAt : null;
+      countdown.hidden = startsAt === null;
+      if (startsAt !== null) countdown.textContent = untilStart(startsAt, Date.now());
+      if (!isLive) join.remove();
+      else if (!join.isConnected) panel.append(join);
     }
     timer = setTimeout(refresh, POLL_MS);
   };
@@ -64,6 +68,13 @@ const showLobby = (root: HTMLElement, sessionId: string, identity: StubIdentity)
 
   mount(root, topBar(), heading.root, panel);
   void refresh();
+};
+
+const lobbyLine = ({ phase, startsAt }: SessionStatus): string => {
+  if (phase === "live") return "Live now.";
+  if (phase === "missed") return "This session didn't happen.";
+  if (phase === "scheduled" && startsAt !== null) return `Starts ${startLabel(startsAt)}`;
+  return "This session isn't live.";
 };
 
 const showOver = (root: HTMLElement): void =>

@@ -44,8 +44,14 @@ Text is ink on bg, panel or second, panel on an ink label, or on-accent on accen
 - A member tile's Remove button (host only) shows on hover, on keyboard focus, or after a tap on the tile on touch screens.
 - Inputs and buttons are at least 44px tall. `npm run layout` checks the live host and joiner views with 100 members at 1280, 375 and 320px, plus every other screen at 375 and 320px.
 
+## Scheduled sessions
+
+The go-live form switches between Go live now and Schedule for later. Scheduling asks for a start up to 60 days ahead, then shows the session name, the start time, the share link and a private host link that carries the host key in its `#host=` fragment. The server keeps only the key's SHA-256 hash, and only a hello with the key can take the session live. The host's browser keeps the key in `localStorage`, under `cuppa.hostKey.<id>`. Opening the host link moves the key there and removes it from the address bar.
+
+A joiner who opens the link early sees the name, the host, the start in their own time zone and how long until it starts, with no Join button. Join appears without a reload when the host goes live. A session more than 24 hours past its start that never went live reads "This session didn't happen."
+
 ## Link preview
 
-A session link unfurls as a 1200x630 card in the session's palette: the CUPPA mark top left, a LIVE NOW badge top right, the session name as the headline and "Body double with <host>" under it. The Worker serves `/` and `/s/<id>` itself, adds Open Graph tags to `index.html` with HTMLRewriter, and renders the card at `/api/session/<id>/card.png` with satori and resvg. The fonts are Archivo Black and IBM Plex Mono Bold, bundled from `@fontsource`. The headline shrinks with the name's length so 60 characters fit in four lines.
+A session link unfurls as a 1200x630 card in the session's palette: the CUPPA mark top left, a LIVE NOW badge top right (for a scheduled session, the start in the host's time zone, such as STARTS SAT 19 DEC · 3 PM EST), the session name as the headline and "Body double with <host>" under it. The Worker serves `/` and `/s/<id>` itself, adds Open Graph tags to `index.html` with HTMLRewriter, and renders the card at `/api/session/<id>/card.png` with satori and resvg. The fonts are Archivo Black and IBM Plex Mono Bold, bundled from `@fontsource`. The headline shrinks with the name's length so 60 characters fit in four lines.
 
 The home page, an ended session and an unknown session use the static brand card, `public/card.png`. A card that fails to render falls back to it too. After changing the brand card, regenerate it with `npm run preview -- --write-brand-card`. `npm run preview` fails while the committed file differs from what the renderer draws.

@@ -1,10 +1,14 @@
 import type { Palette } from "./palette.ts";
 import type { SessionStatus, SessionTitle } from "./protocol.ts";
+import { badgeLabel, startLabel, type Instant, type TimeZone } from "./schedule.ts";
+
+/** When a session's card says it happens. */
+export type Start = "live" | "soon" | { startsAt: Instant; timeZone: TimeZone };
 
 /** What a shared link unfurls as: the brand card, or a card for one session. */
 export type Preview =
   | { kind: "brand" }
-  | { kind: "session"; id: string; live: boolean; host: string; title: SessionTitle; palette: Palette };
+  | { kind: "session"; id: string; start: Start; host: string; title: SessionTitle; palette: Palette };
 
 export const BRAND_TITLE = "Cuppa · Live body doubling";
 const TAGLINE = "Cuppa, live body doubling";
@@ -14,22 +18,32 @@ export const CARD_SIZE = { width: 1200, height: 630 } as const;
 export const cardPath = (id: string) => `/api/session/${id}/card.png`;
 
 export const previewOf = (id: string, status: SessionStatus | null): Preview => {
-  if (!status || status.phase === "ended" || !status.hostName || !status.title || !status.palette)
-    return { kind: "brand" };
+  if (!status || status.phase === "ended" || status.phase === "missed") return { kind: "brand" };
+  if (!status.hostName || !status.title || !status.palette) return { kind: "brand" };
+  const { startsAt, hostTimeZone } = status;
   return {
     kind: "session",
     id,
-    live: status.phase === "live",
+    start:
+      status.phase === "live"
+        ? "live"
+        : status.phase === "scheduled" && startsAt !== null && hostTimeZone !== null
+          ? { startsAt, timeZone: hostTimeZone }
+          : "soon",
     host: status.hostName,
     title: status.title,
     palette: status.palette,
   };
 };
 
+const when = (start: Start): string =>
+  start === "live" ? "live now" : start === "soon" ? "starts soon" : startLabel(start.startsAt, start.timeZone, { zone: true });
+
 export const previewTitle = (preview: Preview): string =>
-  preview.kind === "brand"
-    ? BRAND_TITLE
-    : `Body double with ${preview.host} · ${preview.live ? "live now" : "starts soon"}`;
+  preview.kind === "brand" ? BRAND_TITLE : `Body double with ${preview.host} · ${when(preview.start)}`;
+
+export const cardBadge = (start: Start): string =>
+  start === "live" ? "Live now" : start === "soon" ? "Starts soon" : badgeLabel(start.startsAt, start.timeZone);
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
